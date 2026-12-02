@@ -6,13 +6,15 @@
 - Status terms (identical in all five repos): Backlog, Ready for Development, In Progress, In Review, Changes Requested, Ready to Merge, Done, Blocked. A task is Completed only when its PR is merged into `dev`.
 
 ## Repository state
-Repository has `dev`, the workflow documentation and (on branch feature/AXILR-42-be-scaffold, in review) a .NET 10 solution skeleton. No CI yet. GitHub blocks force-push and deletion on `dev` only; PR-only is a team rule.
+Repository has `dev`, the workflow documentation and (on branch feature/AXILR-42-be-scaffold, in review) the .NET 10 solution with authentication. No CI yet. GitHub blocks force-push and deletion on `dev` only; PR-only is a team rule.
 
 ## Completed tasks
 None.
 
 ## In progress
-- AXILR-42 part 1 (scaffold only): solution AxilRep.slnx with Domain, Application, Infrastructure, Api; GET /health; separate SMS service (ISmsSender, Sms:Provider config, log-only stub, SmsMessage entity for the sms_messages table, in-memory store for now). Not done yet: authentication, Identity, JWT, EF Core, Hangfire, xUnit tests. Reason: NuGet (api.nuget.org) is blocked in the workspace, so no package could be restored. Checks run: `dotnet build` succeeded (0 warnings, 0 errors); API started and /health returned 200; unknown Sms:Provider fails at start with a clear message; a scratch console check (not committed) confirmed SmsService stores/sends/marks Sent and the retry limit. Unit tests: not run, no test project.
+- AXILR-42 in this PR (waiting for review): scaffold, separate SMS service, authentication API (login with e-mail or phone, JWT access tokens, rotating refresh tokens with reuse detection, logout, password reset by SMS link, first-password link, 24 h single-use links), permission policies (`perm:<code>`), scope helper, login rate limit, OpenAPI at /openapi/v1.json, EF Core mapping of the identity tables.
+  Checks run (manual, no CI): `dotnet build` 0 warnings 0 errors; `dotnet test` 41 passed with a real PostgreSQL 16 holding the axil-rep-DB AXILR-41 schema, 37 passed and 4 skipped without a database; end-to-end run of the real API against that database (set password, reuse of the link rejected, login, /me, refresh, reuse of the old refresh rejected and family revoked, logout). PostgreSQL 18 not tested (only 16 was available).
+  Not done: audit-log entries for sign-ins, e-mail delivery of reset links (only SMS), per-company password length rules beyond a minimum, Hangfire, sms_messages EF mapping (waits for AXILR-120). Depends on DB PR for AXILR-41 being merged.
 
 ## Waiting for review
 None.
@@ -32,7 +34,7 @@ None.
 ## Pending tasks (all Backlog)
 | Plane ID | Task | Story | Status |
 |---|---|---|---|
-| AXILR-42 | Authentication API and role/scope authorization (scaffold part 1 in review) | S1.1 | In Progress |
+| AXILR-42 | Authentication API and role/scope authorization | S1.1 | In Review (PR #4) |
 | AXILR-46 | User, role and module-configuration APIs with audit logging | S1.2 | Backlog |
 | AXILR-48 | Per-company configuration | S1.3 | Backlog |
 | AXILR-51 | Product catalog API with availability | S2.1 | Backlog |

@@ -12,4 +12,7 @@
   <Folder Name="/src/Infrastructure/">
     <Project Path="src/Infrastructure/AxilRep.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/AxilRep.Tests/AxilRep.Tests.csproj" />
+  </Folder>
 </Solution>

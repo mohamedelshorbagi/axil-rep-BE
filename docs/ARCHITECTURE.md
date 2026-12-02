@@ -8,11 +8,11 @@ Layered service. Business rules live in Domain/Application and are covered by un
 ## Folder structure
 ```text
 AxilRep.slnx
-src/Api             controllers/endpoints, auth, middleware, OpenAPI
+src/Api             endpoints, JWT, permission policies, rate limit, OpenAPI
 src/Application     use cases, pricing engine, order state machine, validators
 src/Domain          entities, value objects, domain rules (no framework deps)
 src/Infrastructure  data access, SMS/push gateways, file storage, jobs
-tests/              unit and integration tests mirroring src/
+tests/AxilRep.Tests unit, API and real-database tests
 ```
 
 ## Component boundaries and integration points

@@ -1,6 +1,6 @@
 # Stack — axil-rep-BE
 
-Status date: 2026-12-02. The repository has no code yet, so nothing below has been installed or run.
+Status date: 2026-12-03. Versions in the pinned-packages table were read from NuGet on 2026-12-03 and built and tested with the .NET SDK 10.0.115.
 
 ## Technology table
 | Item | Choice | Version / status |
@@ -12,7 +12,7 @@ Status date: 2026-12-02. The repository has no code yet, so nothing below has be
 | Authentication | ASP.NET Core Identity + JWT + refresh tokens | decided (D3) |
 | SMS | ISmsSender interface, per-company provider | decided (D4); provider not chosen |
 | Push | FCM through a notification sender interface | decided (defaults accepted 2026-12-03) |
-| Background jobs (point expiry, retries) | not selected | needs approval |
+| Background jobs (point expiry, retries) | Hangfire with PostgreSQL storage | decided 2026-12-02; added by the first task that needs a job (not in AXILR-42) |
 | Tests | xUnit + Testcontainers for PostgreSQL | decided (defaults accepted 2026-12-03) |
 | API contract | OpenAPI | decided (defaults accepted 2026-12-03) |
 | Packaging | Container image | decided in principle (D2) |
@@ -34,10 +34,24 @@ The BE never runs schema changes. If a feature needs a table or column, the matc
 ## Defaults accepted
 On 2026-12-03 the project owner accepted every item Claude had proposed. GitHub CI is deferred: no workflow files are added until the owner asks. Still open: the first SMS provider, the background job library (BE), and exact package versions, which the scaffold task pins.
 
+## Pinned packages (AXILR-42)
+| Package | Version | Used in |
+|---|---|---|
+| Npgsql.EntityFrameworkCore.PostgreSQL | 10.0.4 | Infrastructure (EF Core 10 mapping, no migrations) |
+| Microsoft.AspNetCore.Authentication.JwtBearer | 10.0.15 | Api |
+| Microsoft.AspNetCore.OpenApi | 10.0.15 | Api |
+| Microsoft.AspNetCore.Mvc.Testing | 10.0.15 | tests |
+| Npgsql | 10.0.4 | tests (raw SQL fixtures) |
+| xunit 2.9.3, xunit.runner.visualstudio 3.1.4, Microsoft.NET.Test.Sdk 17.14.1, coverlet.collector 6.0.4 | as listed | tests |
+
+NuGet's newest releases (11.0.0) target .NET 11, so the .NET 10 packages use the latest 10.x. Password hashing uses ASP.NET Core Identity's `PasswordHasher` from the shared framework (no extra package). Tables are the SQL-first ones from axil-rep-DB, so the full Identity user store is not used.
+
 ## Version policy
 - "Verified" means checked against the package registry or the vendor's support page on 2026-12-02.
-- NuGet and pub.dev could not be reached from the session that wrote this file, so those package versions are NOT recorded here. The scaffold task must read the exact versions from the package manager, record them in this file, and have them confirmed in its PR.
+- NuGet versions are recorded above. Hangfire is not added yet; pin it when the first job task adds it.
 - Never copy a version from memory.
 
 ## Verification commands
-Recorded here by the scaffold task once the project exists. Never claim a check passed unless it was run.
+- `dotnet build` from the repo root.
+- `dotnet test tests/AxilRep.Tests` (real-database tests are skipped unless AXILR_TEST_DB is set; see docs/TESTING.md).
+Never claim a check passed unless it was run.

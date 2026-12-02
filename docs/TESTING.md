@@ -6,7 +6,11 @@ unit tests for every business rule, integration tests against a real PostgreSQL 
 ## Commands
 - Build: `dotnet build` (from the repo root, solution AxilRep.slnx).
 - Run the API: `ASPNETCORE_URLS=http://127.0.0.1:5094 dotnet run --project src/Api --no-launch-profile`, then `GET /health` returns `{"status":"ok"}`.
-- Tests: `dotnet test` once the test projects exist. They are NOT created yet: xUnit cannot be restored where the scaffold was made because NuGet (api.nuget.org) was blocked. Add `tests/` as soon as NuGet is reachable.
+- Tests: `dotnet test tests/AxilRep.Tests`. Without a database, 37 tests run and 4 real-database tests are reported as skipped.
+- Real-database tests: start a throwaway PostgreSQL with the axil-rep-DB schema (needs a non-root user):
+  `AXIL_DB_REPO=/path/to/axil-rep-DB PGBIN=/usr/lib/postgresql/16/bin tests/pg_scratch.sh start`, then
+  `AXILR_TEST_DB="Host=127.0.0.1;Port=54330;Database=axil_test;Username=postgres" dotnet test tests/AxilRep.Tests`, then `tests/pg_scratch.sh stop`.
+- Testcontainers is not used yet because no container runtime was available where the tests were written.
 
 ## Rules
 - Run the relevant checks before every commit; record real results in the PR and in PROGRESS.md.
