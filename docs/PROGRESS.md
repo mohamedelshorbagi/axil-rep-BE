@@ -1,12 +1,12 @@
 # Progress — axil-rep-BE
 
-- Last updated: 2026-12-02
+- Last updated: 2026-12-03
 - Repository: axil-rep-BE (https://github.com/mohamedelshorbagi/axil-rep-BE)
 - Source of truth for tasks: Plane project `axil-rep` (identifier `AXILR`)
 - Status terms (identical in all five repos): Backlog, Ready for Development, In Progress, In Review, Changes Requested, Ready to Merge, Done, Blocked. A task is Completed only when its PR is merged into `dev`.
 
 ## Repository state
-Repository has `dev` (initial commit) and the workflow documentation. No code, no scaffold, no CI yet. Branch protection on `dev` is set by the owner.
+Repository has `dev` (initial commit) and the workflow documentation. No code, no scaffold, no CI yet. GitHub blocks force-push and deletion on `dev` only; PR-only is a team rule.
 
 ## Completed tasks
 None.
@@ -27,6 +27,7 @@ None.
 - Stack decisions D1-D7 approved on 2026-12-02; package versions are pinned by the scaffold task. Items marked proposed in STACK.md still need confirmation.
 - BRD/SRS not yet reconciled with the Plane backlog.
 - Assumed items to confirm: medical rep GPS zone 200 m; offline conflict rule.
+- GitHub CI is deferred by the owner; no automatic checks run yet.
 
 ## Pending tasks (all Backlog)
 | Plane ID | Task | Story | Status |

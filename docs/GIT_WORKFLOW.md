@@ -3,7 +3,7 @@
 Remote: https://github.com/mohamedelshorbagi/axil-rep-BE
 
 ## Branches
-- `dev` is the integration branch and is protected: no direct pushes, changes only through PRs.
+- `dev` is the integration branch. GitHub blocks force-push and deletion on it but does NOT block direct pushes (owner's choice, checked 2026-12-03). The rule stays: never push to `dev`; every change goes through a PR.
 - The very first `dev` is created once from the initial commit (user-approved setup). After that every branch is cut from the latest `dev`.
 - `feature/AXILR-<n>-short-name`, `bugfix/AXILR-<n>-short-name`, `docs/AXILR-<n>-short-name`. The ID is the real Plane sequence ID. One task per branch; never reuse another task's branch.
 

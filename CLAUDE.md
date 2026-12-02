@@ -55,7 +55,7 @@ tests/              unit and integration tests mirroring src/
 4. Only after the PR exists: set the task to In Review with the PR URL. Done only after the PR is merged into `dev`.
 
 ## GitHub branch and PR workflow (details in docs/GIT_WORKFLOW.md)
-- Never commit or push directly to `dev`. `dev` is protected. One task, one branch: `feature/AXILR-<n>-short-name`, `bugfix/AXILR-<n>-short-name`, `docs/AXILR-<n>-short-name`, cut from the latest `dev`.
+- Never commit or push directly to `dev`. `dev` must only change through PRs (GitHub does not enforce this; it blocks only force-push and deletion). One task, one branch: `feature/AXILR-<n>-short-name`, `bugfix/AXILR-<n>-short-name`, `docs/AXILR-<n>-short-name`, cut from the latest `dev`.
 - PR title `[AXILR-<n>] Title`, target `dev`, includes the Plane task ID and URL, summary, changes, testing, dependencies, known issues and acceptance criteria. No force pushes. Never create a second PR for the same task.
 
 ## Progress tracking rules

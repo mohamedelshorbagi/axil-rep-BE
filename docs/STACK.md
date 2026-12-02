@@ -11,12 +11,12 @@ Status date: 2026-12-02. The repository has no code yet, so nothing below has be
 | Data access | EF Core 10 with Npgsql provider, no migrations | decided (D1); package versions pinned at scaffold |
 | Authentication | ASP.NET Core Identity + JWT + refresh tokens | decided (D3) |
 | SMS | ISmsSender interface, per-company provider | decided (D4); provider not chosen |
-| Push | FCM through a notification sender interface | proposed |
+| Push | FCM through a notification sender interface | decided (defaults accepted 2026-12-03) |
 | Background jobs (point expiry, retries) | not selected | needs approval |
-| Tests | xUnit + Testcontainers for PostgreSQL | proposed |
-| API contract | OpenAPI | proposed |
+| Tests | xUnit + Testcontainers for PostgreSQL | decided (defaults accepted 2026-12-03) |
+| API contract | OpenAPI | decided (defaults accepted 2026-12-03) |
 | Packaging | Container image | decided in principle (D2) |
-| CI | GitHub Actions: build and test on every PR | proposed |
+| CI | GitHub Actions: build and test on every PR | deferred by the owner; GitHub CI comes later |
 
 The BE never runs schema changes. If a feature needs a table or column, the matching axil-rep-DB task must be merged first.
 
@@ -31,8 +31,8 @@ The BE never runs schema changes. If a feature needs a table or column, the matc
 | D6 | Flutter apps use Bloc for state, Drift (SQLite) for local storage and FCM for push. | Mobile, Mobile-ph |
 | D7 | The Angular apps use PrimeNG. English and Arabic with RTL are required. | FE |
 
-## Items proposed by Claude, NOT yet confirmed
-Anything marked "proposed" in the table above has not been decided by the project owner. Confirm before the first scaffold task uses it.
+## Defaults accepted
+On 2026-12-03 the project owner accepted every item Claude had proposed. GitHub CI is deferred: no workflow files are added until the owner asks. Still open: the first SMS provider, the background job library (BE), and exact package versions, which the scaffold task pins.
 
 ## Version policy
 - "Verified" means checked against the package registry or the vendor's support page on 2026-12-02.

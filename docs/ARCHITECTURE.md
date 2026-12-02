@@ -40,4 +40,4 @@ Client action, then BE API (authorisation, validation, business rules), then Pos
 3. The pharmacy is available on mobile and web; Angular serves all management personas, driven by roles and permissions.
 4. The BE recalculates all prices; the DB enforces integrity; clients never own business totals.
 5. Decided 2026-12-02 (details in STACK.md D1-D7): SQL-first schema owned by axil-rep-DB with Flyway; ASP.NET Core Identity + JWT with refresh tokens; EF Core for mapping only; Bloc + Drift + FCM on Flutter; PrimeNG on Angular; Google Maps with a per-company key; customer-owned hosting with container images; SMS behind a provider interface.
-6. Still undecided: first SMS provider, background job library, CI details, the items marked proposed in STACK.md. Do not decide these inside a feature task.
+6. Still undecided: first SMS provider, background job library, CI details, exact package versions (pinned by the scaffold task) and GitHub CI (deferred). Do not decide these inside a feature task.
