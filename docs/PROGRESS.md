@@ -6,7 +6,7 @@
 - Status terms (identical in all five repos): Backlog, Ready for Development, In Progress, In Review, Changes Requested, Ready to Merge, Done, Blocked. A task is Completed only when its PR is merged into `dev`.
 
 ## Repository state
-Empty repository. Local clone has no remote commits; `dev` branch does not exist on GitHub yet. No code, no scaffold, no CI. Initial setup (first commit and `dev`) awaits GitHub write access and user approval.
+Repository has `dev` (initial commit) and the workflow documentation. No code, no scaffold, no CI yet. Branch protection on `dev` is set by the owner.
 
 ## Completed tasks
 None.
@@ -24,8 +24,7 @@ None recorded. All tasks are blocked in practice until the repository has `dev` 
 None.
 
 ## Known issues
-- No push access to the remote from the Claude session yet.
-- Technology versions and tooling not yet approved (see STACK.md).
+- Stack decisions D1-D7 approved on 2026-12-02; package versions are pinned by the scaffold task. Items marked proposed in STACK.md still need confirmation.
 - BRD/SRS not yet reconciled with the Plane backlog.
 - Assumed items to confirm: medical rep GPS zone 200 m; offline conflict rule.
 

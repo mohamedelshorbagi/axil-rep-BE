@@ -8,8 +8,7 @@ ASP.NET Core backend: the single system of record and the only component allowed
 AXIL-REP is the production system built from the MedicalTech V1 prototype. It has five repositories sharing one Plane project `axil-rep` (identifier `AXILR`): axil-rep-FE, axil-rep-BE, axil-rep-DB, axil-rep-Mobile, axil-rep-Mobile-ph. This is `axil-rep-BE`; the others are: axil-rep-FE, axil-rep-DB, axil-rep-Mobile, axil-rep-Mobile-ph.
 
 ## Approved technology stack
-.NET / ASP.NET Core with PostgreSQL access. Exact .NET version, ORM/data-access library, auth scheme, background-job library, logging and hosting are NOT yet approved.
-Only the baseline above is approved. Never add a dependency, framework or version that is not listed as approved in `docs/STACK.md`. If a task needs something unapproved, stop and ask.
+Decisions D1-D7 and the technology table are in `docs/STACK.md`; that file is the source of truth and it marks what is decided, what is only proposed, and which versions are verified. Pin the exact versions of any package in the scaffold task from the package manager, never from memory. Do not add a dependency, framework or version that `docs/STACK.md` does not list. If a task needs something unapproved, stop and ask.
 
 ## Architecture
 Layered service. Business rules live in Domain/Application and are covered by unit tests: the price engine, the order state machine, stock reservation/deduction and point accrual/expiry. Stock reservation and dispatch must be transactional so concurrent requests can never oversell or deduct twice. Mutating endpoints that the field app can replay offline must be idempotent via client-generated IDs. Notification, SMS and push providers sit behind interfaces so each company can use its own. Per-company values (branding, thresholds, rates, credentials) come from configuration/environment, never from code.

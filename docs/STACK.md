@@ -1,30 +1,43 @@
 # Stack — axil-rep-BE
 
-Status date: 2026-12-02. The repository is empty: nothing is installed or verified yet. No version below may be assumed.
-
-## Approved baseline
-.NET / ASP.NET Core with PostgreSQL access. Exact .NET version, ORM/data-access library, auth scheme, background-job library, logging and hosting are NOT yet approved.
+Status date: 2026-12-02. The repository has no code yet, so nothing below has been installed or run.
 
 ## Technology table
 | Item | Choice | Version / status |
 |---|---|---|
-| Framework | ASP.NET Core | version TBD (Phase 2) |
-| Language | C# | version TBD |
-| Database | PostgreSQL (owned by axil-rep-DB) | version TBD |
-| Data access / ORM | not selected | needs approval |
-| Authentication | not selected | needs approval |
+| Framework | ASP.NET Core 10 on .NET 10 (LTS) | supported until 14 Nov 2028 (verified); exact patch pinned at scaffold (support page showed 10.0.15 on 10 Nov 2026) |
+| Language | C# | version follows the .NET 10 SDK |
+| Database | PostgreSQL | 18 (see axil-rep-DB) |
+| Data access | EF Core 10 with Npgsql provider, no migrations | decided (D1); package versions pinned at scaffold |
+| Authentication | ASP.NET Core Identity + JWT + refresh tokens | decided (D3) |
+| SMS | ISmsSender interface, per-company provider | decided (D4); provider not chosen |
+| Push | FCM through a notification sender interface | proposed |
 | Background jobs (point expiry, retries) | not selected | needs approval |
-| Test framework | not selected | needs approval |
-| Hosting | not selected (GCP was mentioned, not approved) | needs approval |
+| Tests | xUnit + Testcontainers for PostgreSQL | proposed |
+| API contract | OpenAPI | proposed |
+| Packaging | Container image | decided in principle (D2) |
+| CI | GitHub Actions: build and test on every PR | proposed |
 
-## Rules
-- "TBD" or "needs approval" means NOT approved: do not install, import or reference it.
-- Versions are recorded here only after being verified from the actual project files (lock files, SDK/tool output). Never copy a version from memory.
-- Every new dependency needs a Plane task or an explicit approval, an entry in this file, and a stated reason.
-- Approved dependencies: none yet (the repository has no commits beyond the initial setup).
+The BE never runs schema changes. If a feature needs a table or column, the matching axil-rep-DB task must be merged first.
 
-## Decisions still open (Phase 2 technology selection)
-Versions, libraries, test tooling, CI, hosting and auth approach. Hosting on GCP was mentioned in earlier discussion but has not been approved.
+## Decisions approved by the project owner (2026-12-02)
+| # | Decision | Applies to |
+|---|---|---|
+| D1 | The SQL in axil-rep-DB is the single source of truth for the schema; migrations are plain SQL run by Flyway. The BE uses EF Core only to map and query tables and has NO EF migrations. | DB, BE |
+| D2 | Each company deploys into its own cloud or on-premises. We ship container images and a deployment guide; nothing is tied to one cloud vendor. | all |
+| D3 | Auth is ASP.NET Core Identity with JWT access tokens and rotating refresh tokens. Roles and scopes travel as claims. Pharmacies sign in by phone number; the first password is set through an SMS link. | BE, FE, Mobile, Mobile-ph |
+| D4 | SMS goes through an ISmsSender interface; provider and credentials are per-company configuration. One real adapter plus a log-only development stub. The first provider is NOT chosen yet. | BE |
+| D5 | Maps use Google Maps with an API key supplied per company in configuration. | FE, Mobile, Mobile-ph |
+| D6 | Flutter apps use Bloc for state, Drift (SQLite) for local storage and FCM for push. | Mobile, Mobile-ph |
+| D7 | The Angular apps use PrimeNG. English and Arabic with RTL are required. | FE |
+
+## Items proposed by Claude, NOT yet confirmed
+Anything marked "proposed" in the table above has not been decided by the project owner. Confirm before the first scaffold task uses it.
+
+## Version policy
+- "Verified" means checked against the package registry or the vendor's support page on 2026-12-02.
+- NuGet and pub.dev could not be reached from the session that wrote this file, so those package versions are NOT recorded here. The scaffold task must read the exact versions from the package manager, record them in this file, and have them confirmed in its PR.
+- Never copy a version from memory.
 
 ## Verification commands
-`dotnet build` and `dotnet test` are the standard .NET commands. They only apply once the solution is scaffolded; record the real commands in this file when it is.
+Recorded here by the scaffold task once the project exists. Never claim a check passed unless it was run.
