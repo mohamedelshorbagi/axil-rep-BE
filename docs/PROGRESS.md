@@ -6,13 +6,13 @@
 - Status terms (identical in all five repos): Backlog, Ready for Development, In Progress, In Review, Changes Requested, Ready to Merge, Done, Blocked. A task is Completed only when its PR is merged into `dev`.
 
 ## Repository state
-Repository has `dev` (initial commit) and the workflow documentation. No code, no scaffold, no CI yet. GitHub blocks force-push and deletion on `dev` only; PR-only is a team rule.
+Repository has `dev`, the workflow documentation and (on branch feature/AXILR-42-be-scaffold, in review) a .NET 10 solution skeleton. No CI yet. GitHub blocks force-push and deletion on `dev` only; PR-only is a team rule.
 
 ## Completed tasks
 None.
 
 ## In progress
-None.
+- AXILR-42 part 1 (scaffold only): solution AxilRep.slnx with Domain, Application, Infrastructure, Api; GET /health; separate SMS service (ISmsSender, Sms:Provider config, log-only stub, SmsMessage entity for the sms_messages table, in-memory store for now). Not done yet: authentication, Identity, JWT, EF Core, Hangfire, xUnit tests. Reason: NuGet (api.nuget.org) is blocked in the workspace, so no package could be restored. Checks run: `dotnet build` succeeded (0 warnings, 0 errors); API started and /health returned 200; unknown Sms:Provider fails at start with a clear message; a scratch console check (not committed) confirmed SmsService stores/sends/marks Sent and the retry limit. Unit tests: not run, no test project.
 
 ## Waiting for review
 None.
@@ -32,7 +32,7 @@ None.
 ## Pending tasks (all Backlog)
 | Plane ID | Task | Story | Status |
 |---|---|---|---|
-| AXILR-42 | Authentication API and role/scope authorization | S1.1 | Backlog |
+| AXILR-42 | Authentication API and role/scope authorization (scaffold part 1 in review) | S1.1 | In Progress |
 | AXILR-46 | User, role and module-configuration APIs with audit logging | S1.2 | Backlog |
 | AXILR-48 | Per-company configuration | S1.3 | Backlog |
 | AXILR-51 | Product catalog API with availability | S2.1 | Backlog |

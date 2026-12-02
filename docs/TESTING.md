@@ -4,7 +4,9 @@
 unit tests for every business rule, integration tests against a real PostgreSQL instance for stock concurrency, idempotent sync and authorisation (403 for out-of-scope data), and contract tests for the published API.
 
 ## Commands
-`dotnet build` and `dotnet test` are the standard .NET commands. They only apply once the solution is scaffolded; record the real commands in this file when it is.
+- Build: `dotnet build` (from the repo root, solution AxilRep.slnx).
+- Run the API: `ASPNETCORE_URLS=http://127.0.0.1:5094 dotnet run --project src/Api --no-launch-profile`, then `GET /health` returns `{"status":"ok"}`.
+- Tests: `dotnet test` once the test projects exist. They are NOT created yet: xUnit cannot be restored where the scaffold was made because NuGet (api.nuget.org) was blocked. Add `tests/` as soon as NuGet is reachable.
 
 ## Rules
 - Run the relevant checks before every commit; record real results in the PR and in PROGRESS.md.
