@@ -1,18 +1,18 @@
 # Architecture — axil-rep-BE
 
-Status: baseline architecture from the approved decisions; the folder layout below is a PROPOSAL until the scaffold task is merged and approved.
+Status: baseline architecture from the approved decisions. The folder layout below exists in the repo since the AXILR-42 scaffold (part 1).
 
 ## Style and responsibilities
 Layered service. Business rules live in Domain/Application and are covered by unit tests: the price engine, the order state machine, stock reservation/deduction and point accrual/expiry. Stock reservation and dispatch must be transactional so concurrent requests can never oversell or deduct twice. Mutating endpoints that the field app can replay offline must be idempotent via client-generated IDs. Notification, SMS and push providers sit behind interfaces so each company can use its own. Per-company values (branding, thresholds, rates, credentials) come from configuration/environment, never from code.
 
 ## Folder structure
 ```text
-(proposed, pending approval; becomes real when the scaffold task merges)
-src/Api             controllers/endpoints, auth, middleware, OpenAPI
+AxilRep.slnx
+src/Api             endpoints, JWT, permission policies, rate limit, OpenAPI
 src/Application     use cases, pricing engine, order state machine, validators
 src/Domain          entities, value objects, domain rules (no framework deps)
 src/Infrastructure  data access, SMS/push gateways, file storage, jobs
-tests/              unit and integration tests mirroring src/
+tests/AxilRep.Tests unit, API and real-database tests
 ```
 
 ## Component boundaries and integration points
@@ -40,4 +40,5 @@ Client action, then BE API (authorisation, validation, business rules), then Pos
 3. The pharmacy is available on mobile and web; Angular serves all management personas, driven by roles and permissions.
 4. The BE recalculates all prices; the DB enforces integrity; clients never own business totals.
 5. Decided 2026-12-02 (details in STACK.md D1-D7): SQL-first schema owned by axil-rep-DB with Flyway; ASP.NET Core Identity + JWT with refresh tokens; EF Core for mapping only; Bloc + Drift + FCM on Flutter; PrimeNG on Angular; Google Maps with a per-company key; customer-owned hosting with container images; SMS behind a provider interface.
-6. Still undecided: first SMS provider, background job library, CI details, exact package versions (pinned by the scaffold task) and GitHub CI (deferred). Do not decide these inside a feature task.
+6. Decided 2026-12-03: hosting is Cloud, one deployment per company; SMS is a separate service (ISmsSender, provider chosen by Sms:Provider in configuration, default `log`), every message stored in its own sms_messages table (SmsMessage entity). Launch date 18/12/2026.
+7. Still undecided: first SMS provider, background job library, CI details, exact package versions (pinned by the scaffold task) and GitHub CI (deferred). Do not decide these inside a feature task.
