@@ -28,9 +28,20 @@ public static class DependencyInjection
         }
 
         var push = (config["Push:Provider"] ?? "log").ToLowerInvariant();
-        if (push != "log")
-            throw new InvalidOperationException($"Unknown push provider '{push}'. Set Push:Provider to a supported provider (log).");
-        services.AddSingleton<IPushSender, LogOnlyPushSender>();
+        switch (push)
+        {
+            case "log":
+                services.AddSingleton<IPushSender, LogOnlyPushSender>();
+                break;
+            case "fcm":
+                var fcm = config.GetSection(FcmOptions.SectionName).Get<FcmOptions>() ?? new FcmOptions();
+                services.AddSingleton(fcm);
+                services.AddSingleton<IFcmGateway, FirebaseFcmGateway>();
+                services.AddSingleton<IPushSender, FcmPushSender>();
+                break;
+            default:
+                throw new InvalidOperationException($"Unknown push provider '{push}'. Set Push:Provider to a supported provider (log, fcm).");
+        }
         services.AddHostedService<SmsRetryWorker>();
 
         var authOptions = config.GetSection(AuthOptions.SectionName).Get<AuthOptions>() ?? new AuthOptions();

@@ -41,6 +41,7 @@ On 2026-12-03 the project owner accepted every item Claude had proposed. GitHub 
 | Microsoft.AspNetCore.Authentication.JwtBearer | 10.0.15 | Api |
 | Microsoft.AspNetCore.OpenApi | 10.0.15 | Api |
 | Microsoft.AspNetCore.Mvc.Testing | 10.0.15 | tests |
+| FirebaseAdmin | 3.7.1 | Infrastructure (FCM push adapter; approved by the owner on 2026-12-04) |
 | Npgsql | 10.0.4 | tests (raw SQL fixtures) |
 | xunit 2.9.3, xunit.runner.visualstudio 3.1.4, Microsoft.NET.Test.Sdk 17.14.1, coverlet.collector 6.0.4 | as listed | tests |
 
@@ -55,3 +56,6 @@ NuGet's newest releases (11.0.0) target .NET 11, so the .NET 10 packages use the
 - `dotnet build` from the repo root.
 - `dotnet test tests/AxilRep.Tests` (real-database tests are skipped unless AXILR_TEST_DB is set; see docs/TESTING.md).
 Never claim a check passed unless it was run.
+
+## Push configuration
+`Push:Provider` = `log` (default stub) or `fcm`. For `fcm` set `Push:Fcm:CredentialsPath` (service-account JSON file) or `Push:Fcm:CredentialsJson`, per company, from the deployment's secrets. Never commit credentials.
