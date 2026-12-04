@@ -54,6 +54,7 @@ public sealed class NotificationService(
             {
                 failed++;
                 pushErrors.Add($"{d.Id}: {result.Error}");
+                if (result.TokenInvalid) await store.RemoveDeviceTokenAsync(r.UserId, d.Token, ct);
             }
         }
 

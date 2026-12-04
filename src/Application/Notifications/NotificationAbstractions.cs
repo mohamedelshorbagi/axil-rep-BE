@@ -16,7 +16,8 @@ public interface INotificationStore
     Task<IReadOnlyList<DeviceToken>> ListDeviceTokensAsync(Guid userId, CancellationToken ct = default);
 }
 
-public sealed record PushResult(bool Success, string? Error);
+/// <param name="TokenInvalid">The provider says the token is no longer valid (app uninstalled); the token is removed.</param>
+public sealed record PushResult(bool Success, string? Error, bool TokenInvalid = false);
 
 /// <summary>Push provider adapter (FCM). Provider is chosen in configuration (Push:Provider); default is a log-only stub.</summary>
 public interface IPushSender
