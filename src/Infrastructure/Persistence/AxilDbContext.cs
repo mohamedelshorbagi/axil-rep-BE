@@ -18,6 +18,8 @@ public sealed class AxilDbContext(DbContextOptions<AxilDbContext> options) : DbC
     public DbSet<SmsMessage> SmsMessages => Set<SmsMessage>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<DeviceToken> DeviceTokens => Set<DeviceToken>();
+    public DbSet<CompanySettingRow> CompanySettings => Set<CompanySettingRow>();
+    public DbSet<AppModuleRow> AppModules => Set<AppModuleRow>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -145,6 +147,27 @@ public sealed class AxilDbContext(DbContextOptions<AxilDbContext> options) : DbC
             e.Property(x => x.Token).HasColumnName("token");
             e.Property(x => x.LastSeenAt).HasColumnName("last_seen_at");
             e.Property(x => x.CreatedAt).HasColumnName("created_at");
+        });
+
+        b.Entity<CompanySettingRow>(e =>
+        {
+            e.ToTable("company_setting").HasKey(x => x.Key);
+            e.Property(x => x.Key).HasColumnName("key");
+            e.Property(x => x.Value).HasColumnName("value").HasColumnType("jsonb");
+            e.Property(x => x.UpdatedBy).HasColumnName("updated_by");
+            e.Property(x => x.UpdatedAt).HasColumnName("updated_at");
+        });
+
+        b.Entity<AppModuleRow>(e =>
+        {
+            e.ToTable("app_module").HasKey(x => x.Code);
+            e.Property(x => x.Code).HasColumnName("code");
+            e.Property(x => x.NameEn).HasColumnName("name_en");
+            e.Property(x => x.NameAr).HasColumnName("name_ar");
+            e.Property(x => x.Enabled).HasColumnName("enabled");
+            e.Property(x => x.SortOrder).HasColumnName("sort_order");
+            e.Property(x => x.UpdatedBy).HasColumnName("updated_by");
+            e.Property(x => x.UpdatedAt).HasColumnName("updated_at");
         });
     }
 }

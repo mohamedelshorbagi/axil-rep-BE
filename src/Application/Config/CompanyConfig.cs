@@ -1,0 +1,67 @@
+using System.Text.Json;
+
+namespace AxilRep.Application.Config;
+
+public sealed record ModuleInfo(string Code, string NameEn, string NameAr, bool Enabled, int SortOrder);
+
+/// <summary>What clients may see before signing in. Only branding and language settings, never secrets or internal rules.</summary>
+public sealed record PublicConfig(
+    string CompanyName, string LogoUrl, string PrimaryColor, string DefaultLocale,
+    IReadOnlyList<string> SupportedLocales, IReadOnlyList<ModuleInfo> Modules);
+
+public interface ICompanyConfigStore
+{
+    /// <summary>Settings as key and raw JSON value, for the given key prefixes.</summary>
+    Task<IReadOnlyDictionary<string, string>> GetSettingsAsync(IReadOnlyCollection<string> prefixes, CancellationToken ct = default);
+    Task<IReadOnlyList<ModuleInfo>> GetModulesAsync(CancellationToken ct = default);
+    /// <summary>Inserts or updates one setting (raw JSON). Used by the admin screens.</summary>
+    Task SetSettingAsync(string key, string jsonValue, Guid? updatedBy, CancellationToken ct = default);
+    /// <summary>False when the module code does not exist.</summary>
+    Task<bool> SetModuleEnabledAsync(string code, bool enabled, Guid? updatedBy, CancellationToken ct = default);
+}
+
+public sealed class CompanyConfigService(ICompanyConfigStore store)
+{
+    /// <summary>Only these setting groups are ever returned by the public endpoint.</summary>
+    public static readonly string[] PublicPrefixes = ["branding.", "locale."];
+
+    public async Task<PublicConfig> GetPublicAsync(CancellationToken ct = default)
+    {
+        var settings = await store.GetSettingsAsync(PublicPrefixes, ct);
+        var modules = await store.GetModulesAsync(ct);
+        var locales = ReadStringArray(settings, "locale.supported");
+        if (locales.Count == 0) locales = ["en", "ar"];
+        var defaultLocale = ReadString(settings, "locale.default", "en");
+        if (!locales.Contains(defaultLocale)) defaultLocale = locales[0];
+        return new PublicConfig(
+            ReadString(settings, "branding.company_name", "AXIL-REP"),
+            ReadString(settings, "branding.logo_url", ""),
+            ReadString(settings, "branding.primary_color", "#10b981"),
+            defaultLocale, locales, modules.OrderBy(m => m.SortOrder).ToList());
+    }
+
+    private static string ReadString(IReadOnlyDictionary<string, string> s, string key, string fallback)
+    {
+        if (!s.TryGetValue(key, out var raw)) return fallback;
+        try
+        {
+            using var doc = JsonDocument.Parse(raw);
+            return doc.RootElement.ValueKind == JsonValueKind.String ? doc.RootElement.GetString() ?? fallback : fallback;
+        }
+        catch (JsonException) { return fallback; }
+    }
+
+    private static List<string> ReadStringArray(IReadOnlyDictionary<string, string> s, string key)
+    {
+        if (!s.TryGetValue(key, out var raw)) return [];
+        try
+        {
+            using var doc = JsonDocument.Parse(raw);
+            if (doc.RootElement.ValueKind != JsonValueKind.Array) return [];
+            return doc.RootElement.EnumerateArray()
+                .Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString()!)
+                .Where(v => v is "en" or "ar").Distinct().ToList();
+        }
+        catch (JsonException) { return []; }
+    }
+}
