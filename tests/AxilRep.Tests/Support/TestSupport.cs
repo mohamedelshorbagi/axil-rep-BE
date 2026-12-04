@@ -75,3 +75,64 @@ public sealed class FakeAuthStore : IAuthStore
         return Task.CompletedTask;
     }
 }
+
+public sealed class FakeNotificationStore : AxilRep.Application.Notifications.INotificationStore
+{
+    public List<AxilRep.Domain.Notifications.Notification> Notifications { get; } = [];
+    public List<AxilRep.Domain.Notifications.DeviceToken> Devices { get; } = [];
+
+    public Task AddAsync(AxilRep.Domain.Notifications.Notification n, CancellationToken ct = default)
+    {
+        Notifications.Add(n);
+        return Task.CompletedTask;
+    }
+
+    public Task<IReadOnlyList<AxilRep.Domain.Notifications.Notification>> ListForUserAsync(Guid userId, bool unreadOnly, int take, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<AxilRep.Domain.Notifications.Notification>>(Notifications
+            .Where(n => n.UserId == userId && (!unreadOnly || n.ReadAt is null)).OrderByDescending(n => n.CreatedAt).Take(take).ToList());
+
+    public Task<int> CountUnreadAsync(Guid userId, CancellationToken ct = default) =>
+        Task.FromResult(Notifications.Count(n => n.UserId == userId && n.ReadAt is null));
+
+    public Task<bool> MarkReadAsync(Guid userId, Guid id, DateTimeOffset at, CancellationToken ct = default)
+    {
+        var n = Notifications.FirstOrDefault(x => x.Id == id && x.UserId == userId);
+        if (n is null) return Task.FromResult(false);
+        n.ReadAt ??= at;
+        return Task.FromResult(true);
+    }
+
+    public Task<int> MarkAllReadAsync(Guid userId, DateTimeOffset at, CancellationToken ct = default)
+    {
+        var unread = Notifications.Where(n => n.UserId == userId && n.ReadAt is null).ToList();
+        foreach (var n in unread) n.ReadAt = at;
+        return Task.FromResult(unread.Count);
+    }
+
+    public Task UpsertDeviceTokenAsync(Guid userId, string platform, string token, DateTimeOffset at, CancellationToken ct = default)
+    {
+        var d = Devices.FirstOrDefault(x => x.Token == token);
+        if (d is null) Devices.Add(new AxilRep.Domain.Notifications.DeviceToken { UserId = userId, Platform = platform, Token = token });
+        else { d.UserId = userId; d.Platform = platform; d.LastSeenAt = at; }
+        return Task.CompletedTask;
+    }
+
+    public Task<bool> RemoveDeviceTokenAsync(Guid userId, string token, CancellationToken ct = default) =>
+        Task.FromResult(Devices.RemoveAll(d => d.UserId == userId && d.Token == token) > 0);
+
+    public Task<IReadOnlyList<AxilRep.Domain.Notifications.DeviceToken>> ListDeviceTokensAsync(Guid userId, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<AxilRep.Domain.Notifications.DeviceToken>>(Devices.Where(d => d.UserId == userId).ToList());
+}
+
+public sealed class FakePushSender(bool succeed = true, bool throws = false) : AxilRep.Application.Notifications.IPushSender
+{
+    public string ProviderName => "fake";
+    public List<(string Platform, string Token, string Title, string Body)> Sent { get; } = [];
+
+    public Task<AxilRep.Application.Notifications.PushResult> SendAsync(string platform, string token, string title, string body, CancellationToken ct = default)
+    {
+        if (throws) throw new InvalidOperationException("push boom");
+        Sent.Add((platform, token, title, body));
+        return Task.FromResult(new AxilRep.Application.Notifications.PushResult(succeed, succeed ? null : "rejected"));
+    }
+}
