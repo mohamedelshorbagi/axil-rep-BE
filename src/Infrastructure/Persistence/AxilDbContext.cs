@@ -1,4 +1,6 @@
 using AxilRep.Domain.Identity;
+using AxilRep.Domain.Notifications;
+using AxilRep.Domain.Sms;
 using Microsoft.EntityFrameworkCore;
 
 namespace AxilRep.Infrastructure.Persistence;
@@ -13,6 +15,9 @@ public sealed class AxilDbContext(DbContextOptions<AxilDbContext> options) : DbC
     public DbSet<UserScopeRow> UserScopes => Set<UserScopeRow>();
     public DbSet<RefreshSession> RefreshSessions => Set<RefreshSession>();
     public DbSet<PasswordToken> PasswordTokens => Set<PasswordToken>();
+    public DbSet<SmsMessage> SmsMessages => Set<SmsMessage>();
+    public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<DeviceToken> DeviceTokens => Set<DeviceToken>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -92,6 +97,54 @@ public sealed class AxilDbContext(DbContextOptions<AxilDbContext> options) : DbC
             e.Property(x => x.CreatedAt).HasColumnName("created_at");
             e.Property(x => x.ExpiresAt).HasColumnName("expires_at");
             e.Property(x => x.UsedAt).HasColumnName("used_at");
+        });
+
+        b.Entity<SmsMessage>(e =>
+        {
+            e.ToTable("sms_messages").HasKey(x => x.Id);
+            e.Property(x => x.Id).HasColumnName("id");
+            e.Property(x => x.RecipientPhone).HasColumnName("recipient_phone");
+            e.Property(x => x.UserId).HasColumnName("user_id");
+            e.Property(x => x.PharmacyId).HasColumnName("pharmacy_id");
+            e.Property(x => x.EventType).HasColumnName("event_type");
+            e.Property(x => x.Body).HasColumnName("body");
+            e.Property(x => x.Language).HasColumnName("language");
+            e.Property(x => x.Provider).HasColumnName("provider");
+            e.Property(x => x.ProviderMessageId).HasColumnName("provider_message_id");
+            e.Property(x => x.Status).HasColumnName("status")
+                .HasConversion(v => v.ToString().ToLowerInvariant(), v => Enum.Parse<SmsStatus>(v, true));
+            e.Property(x => x.Error).HasColumnName("error");
+            e.Property(x => x.Attempts).HasColumnName("attempts");
+            e.Property(x => x.CreatedAt).HasColumnName("created_at");
+            e.Property(x => x.SentAt).HasColumnName("sent_at");
+            e.Property(x => x.DeliveredAt).HasColumnName("delivered_at");
+        });
+
+        b.Entity<Notification>(e =>
+        {
+            e.ToTable("notification").HasKey(x => x.Id);
+            e.Property(x => x.Id).HasColumnName("id");
+            e.Property(x => x.UserId).HasColumnName("user_id");
+            e.Property(x => x.EventType).HasColumnName("event_type");
+            e.Property(x => x.TitleEn).HasColumnName("title_en");
+            e.Property(x => x.TitleAr).HasColumnName("title_ar");
+            e.Property(x => x.BodyEn).HasColumnName("body_en");
+            e.Property(x => x.BodyAr).HasColumnName("body_ar");
+            e.Property(x => x.RefType).HasColumnName("ref_type");
+            e.Property(x => x.RefId).HasColumnName("ref_id");
+            e.Property(x => x.ReadAt).HasColumnName("read_at");
+            e.Property(x => x.CreatedAt).HasColumnName("created_at");
+        });
+
+        b.Entity<DeviceToken>(e =>
+        {
+            e.ToTable("device_token").HasKey(x => x.Id);
+            e.Property(x => x.Id).HasColumnName("id");
+            e.Property(x => x.UserId).HasColumnName("user_id");
+            e.Property(x => x.Platform).HasColumnName("platform");
+            e.Property(x => x.Token).HasColumnName("token");
+            e.Property(x => x.LastSeenAt).HasColumnName("last_seen_at");
+            e.Property(x => x.CreatedAt).HasColumnName("created_at");
         });
     }
 }

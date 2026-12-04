@@ -9,4 +9,7 @@ public sealed class SmsOptions
     public string Provider { get; set; } = "log";
 
     public int MaxAttempts { get; set; } = 3;
+
+    /// <summary>How often failed messages are retried automatically. 0 turns the background retry off.</summary>
+    public int RetryIntervalSeconds { get; set; } = 60;
 }

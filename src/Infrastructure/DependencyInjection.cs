@@ -1,6 +1,8 @@
 using AxilRep.Application.Auth;
+using AxilRep.Application.Notifications;
 using AxilRep.Application.Sms;
 using AxilRep.Infrastructure.Auth;
+using AxilRep.Infrastructure.Notifications;
 using AxilRep.Infrastructure.Persistence;
 using AxilRep.Infrastructure.Sms;
 using Microsoft.EntityFrameworkCore;
@@ -25,9 +27,11 @@ public static class DependencyInjection
                     $"Unknown SMS provider '{smsOptions.Provider}'. Set Sms:Provider to a supported provider (log).");
         }
 
-        // Temporary until the sms_messages table (AXILR-120) is merged and mapped.
-        services.AddSingleton<ISmsMessageStore, InMemorySmsMessageStore>();
-        services.AddSingleton<SmsService>();
+        var push = (config["Push:Provider"] ?? "log").ToLowerInvariant();
+        if (push != "log")
+            throw new InvalidOperationException($"Unknown push provider '{push}'. Set Push:Provider to a supported provider (log).");
+        services.AddSingleton<IPushSender, LogOnlyPushSender>();
+        services.AddHostedService<SmsRetryWorker>();
 
         var authOptions = config.GetSection(AuthOptions.SectionName).Get<AuthOptions>() ?? new AuthOptions();
         if (authOptions.JwtKey.Length < 32)
@@ -41,6 +45,10 @@ public static class DependencyInjection
             throw new InvalidOperationException("ConnectionStrings:Default must be set to the company's PostgreSQL connection string.");
         services.AddDbContext<AxilDbContext>(o => o.UseNpgsql(connection));
         services.AddScoped<IAuthStore, EfAuthStore>();
+        services.AddScoped<ISmsMessageStore, EfSmsMessageStore>();
+        services.AddScoped<SmsService>();
+        services.AddScoped<INotificationStore, EfNotificationStore>();
+        services.AddScoped<NotificationService>();
         services.AddScoped<AuthService>();
         return services;
     }

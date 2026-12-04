@@ -37,7 +37,7 @@ public class SmsServiceTests
     [Fact]
     public async Task Sent_message_is_stored_with_provider_and_status()
     {
-        var svc = new SmsService(new LogOnlySmsSender(NullLogger<LogOnlySmsSender>.Instance), new InMemorySmsMessageStore(), new SmsOptions());
+        var svc = new SmsService(new LogOnlySmsSender(NullLogger<LogOnlySmsSender>.Instance), new InMemorySmsMessageStore(), new SmsOptions(), TimeProvider.System);
         var m = await svc.SendAsync(new SmsMessage { RecipientPhone = "+20100", EventType = "special_discount", Body = "x" });
         Assert.Equal(SmsStatus.Sent, m.Status);
         Assert.Equal("log", m.Provider);
@@ -48,7 +48,7 @@ public class SmsServiceTests
     [Fact]
     public async Task Failed_send_is_recorded_and_retry_stops_at_the_limit()
     {
-        var svc = new SmsService(new FailingSender(), new InMemorySmsMessageStore(), new SmsOptions { MaxAttempts = 2 });
+        var svc = new SmsService(new FailingSender(), new InMemorySmsMessageStore(), new SmsOptions { MaxAttempts = 2 }, TimeProvider.System);
         var m = await svc.SendAsync(new SmsMessage { RecipientPhone = "+20100", EventType = "e", Body = "b" });
         Assert.Equal(SmsStatus.Failed, m.Status);
         Assert.Equal("boom", m.Error);

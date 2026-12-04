@@ -19,7 +19,7 @@ public class AuthServiceTests
 
     public AuthServiceTests()
     {
-        var sms = new SmsService(_sender, new InMemorySmsMessageStore(), new SmsOptions());
+        var sms = new SmsService(_sender, new InMemorySmsMessageStore(), new SmsOptions(), _clock);
         _auth = new AuthService(_store, _hasher, new FakeTokenIssuer(), sms, new AuthOptions(), _clock);
         _sales = Add("Sara", "sara@example.com", "+201000000001", "Passw0rd!", active: true);
     }

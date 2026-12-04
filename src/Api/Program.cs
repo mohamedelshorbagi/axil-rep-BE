@@ -1,5 +1,6 @@
 using System.Threading.RateLimiting;
 using AxilRep.Api.Auth;
+using AxilRep.Api.Notifications;
 using AxilRep.Application.Auth;
 using AxilRep.Infrastructure;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -47,6 +48,7 @@ app.UseAuthorization();
 app.MapOpenApi();
 app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 app.MapAuthEndpoints();
+app.MapNotificationEndpoints();
 
 app.Run();
 

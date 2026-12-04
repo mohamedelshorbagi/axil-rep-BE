@@ -1,6 +1,6 @@
 # Progress — axil-rep-BE
 
-- Last updated: 2026-12-03
+- Last updated: 2026-12-04
 - Repository: axil-rep-BE (https://github.com/mohamedelshorbagi/axil-rep-BE)
 - Source of truth for tasks: Plane project `axil-rep` (identifier `AXILR`)
 - Status terms (identical in all five repos): Backlog, Ready for Development, In Progress, In Review, Changes Requested, Ready to Merge, Done, Blocked. A task is Completed only when its PR is merged into `dev`.
@@ -9,15 +9,15 @@
 Repository has `dev`, the workflow documentation and (on branch feature/AXILR-42-be-scaffold, in review) the .NET 10 solution with authentication. No CI yet. GitHub blocks force-push and deletion on `dev` only; PR-only is a team rule.
 
 ## Completed tasks
-None.
+- AXILR-42 scaffold, separate SMS service and authentication API (merged PR #4).
 
 ## In progress
-- AXILR-42 in this PR (waiting for review): scaffold, separate SMS service, authentication API (login with e-mail or phone, JWT access tokens, rotating refresh tokens with reuse detection, logout, password reset by SMS link, first-password link, 24 h single-use links), permission policies (`perm:<code>`), scope helper, login rate limit, OpenAPI at /openapi/v1.json, EF Core mapping of the identity tables.
-  Checks run (manual, no CI): `dotnet build` 0 warnings 0 errors; `dotnet test` 41 passed with a real PostgreSQL 16 holding the axil-rep-DB AXILR-41 schema, 37 passed and 4 skipped without a database; end-to-end run of the real API against that database (set password, reuse of the link rejected, login, /me, refresh, reuse of the old refresh rejected and family revoked, logout). PostgreSQL 18 not tested (only 16 was available).
-  Not done: audit-log entries for sign-ins, e-mail delivery of reset links (only SMS), per-company password length rules beyond a minimum, Hangfire, sms_messages EF mapping (waits for AXILR-120). Depends on DB PR for AXILR-41 being merged.
+None.
 
 ## Waiting for review
-None.
+- AXILR-94 Notification service: in-app inbox (list, unread count, mark read, read all), device tokens (register/remove), EN/AR templates with placeholders, push abstraction with log-only stub (`Push:Provider`), SMS written to the separate `sms_messages` table through EF Core, automatic retry worker (`Sms:RetryIntervalSeconds`, `Sms:MaxAttempts`), manual resend, SMS report API (`/sms/messages`, `/sms/report`, `/sms/messages/{id}/resend`; permissions `sms.view`, `sms.resend`).
+  Checks run (manual, no CI): `dotnet build` 0 errors; `dotnet test` 62 passed with a real PostgreSQL 16.15 holding the axil-rep-DB V001-V006 schema, 54 passed and 8 skipped without a database.
+  Not done: FCM adapter (needs a Google package not yet approved; only the log-only stub exists), delivery-status callbacks from an SMS provider, event subscriptions from order/registration/discount flows (those flows do not exist yet), Hangfire (a plain background worker is used), PostgreSQL 18 run. The permissions `sms.view` and `sms.resend` must be seeded by the axil-rep-DB repo (separate PR).
 
 ## Blocked
 None recorded. All tasks are blocked in practice until the repository has `dev` and the stack is approved.
@@ -55,7 +55,7 @@ None.
 | AXILR-88 | Rep targets, achievement and expenses | S8.2 | Backlog |
 | AXILR-90 | Returns workflow | S9.1 | Backlog |
 | AXILR-92 | Loyalty points ledger, supplier invoices and offers | S9.2 | Backlog |
-| AXILR-94 | Notification service (in-app, push, SMS) | S10.1 | Backlog |
+| AXILR-94 | Notification service (in-app, push, SMS) | S10.1 | In Review |
 | AXILR-96 | Offline sync endpoints and reports API | S10.2 | Backlog |
 
 ## Next recommended tasks

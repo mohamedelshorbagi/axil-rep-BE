@@ -3,6 +3,9 @@ using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text.Json;
 using AxilRep.Application.Auth;
+using AxilRep.Application.Notifications;
+using AxilRep.Application.Sms;
+using AxilRep.Infrastructure.Sms;
 using AxilRep.Infrastructure.Auth;
 using AxilRep.Tests.Support;
 using Microsoft.AspNetCore.Authorization;
@@ -19,6 +22,8 @@ public class ApiFactory : WebApplicationFactory<Program>
     protected virtual int LoginLimit => 100;
 
     public FakeAuthStore Store { get; } = new();
+    public FakeNotificationStore Notifications { get; } = new();
+    public InMemorySmsMessageStore Sms { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -27,10 +32,15 @@ public class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("ConnectionStrings:Default", "Host=unused;Database=unused");
         builder.UseSetting("Auth:JwtKey", "test-key-test-key-test-key-test-key-1234");
         builder.UseSetting("Auth:LoginRateLimitPerMinute", LoginLimit.ToString());
+        builder.UseSetting("Sms:RetryIntervalSeconds", "0");
         builder.ConfigureServices(s =>
         {
             s.RemoveAll<IAuthStore>();
             s.AddSingleton<IAuthStore>(Store);
+            s.RemoveAll<INotificationStore>();
+            s.AddSingleton<INotificationStore>(Notifications);
+            s.RemoveAll<ISmsMessageStore>();
+            s.AddSingleton<ISmsMessageStore>(Sms);
         });
     }
 
