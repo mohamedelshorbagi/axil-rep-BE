@@ -1,7 +1,9 @@
 using AxilRep.Application.Auth;
+using AxilRep.Application.Config;
 using AxilRep.Application.Notifications;
 using AxilRep.Application.Sms;
 using AxilRep.Infrastructure.Auth;
+using AxilRep.Infrastructure.Config;
 using AxilRep.Infrastructure.Notifications;
 using AxilRep.Infrastructure.Persistence;
 using AxilRep.Infrastructure.Sms;
@@ -58,6 +60,8 @@ public static class DependencyInjection
         services.AddScoped<IAuthStore, EfAuthStore>();
         services.AddScoped<ISmsMessageStore, EfSmsMessageStore>();
         services.AddScoped<SmsService>();
+        services.AddScoped<ICompanyConfigStore, EfCompanyConfigStore>();
+        services.AddScoped<CompanyConfigService>();
         services.AddScoped<INotificationStore, EfNotificationStore>();
         services.AddScoped<NotificationService>();
         services.AddScoped<AuthService>();

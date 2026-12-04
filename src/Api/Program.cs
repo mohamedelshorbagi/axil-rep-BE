@@ -1,5 +1,6 @@
 using System.Threading.RateLimiting;
 using AxilRep.Api.Auth;
+using AxilRep.Api.Config;
 using AxilRep.Api.Notifications;
 using AxilRep.Application.Auth;
 using AxilRep.Infrastructure;
@@ -48,6 +49,7 @@ app.UseAuthorization();
 app.MapOpenApi();
 app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 app.MapAuthEndpoints();
+app.MapConfigEndpoints();
 app.MapNotificationEndpoints();
 
 app.Run();
