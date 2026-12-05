@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using AxilRep.Application.Admin;
+using AxilRep.Application.MasterData;
 using AxilRep.Application.Registrations;
 using Microsoft.AspNetCore.Http.Features;
 
@@ -7,6 +8,7 @@ namespace AxilRep.Api.Registrations;
 
 public sealed record AcceptRequest(Guid? PharmacyId, string? NewCode);
 public sealed record RejectRequest(string? Reason, bool SendSms);
+public sealed record PublicArea(Guid Id, string Code, string NameEn, string NameAr);
 
 public static class RegistrationEndpoints
 {
@@ -63,6 +65,10 @@ public static class RegistrationEndpoints
             var res = await svc.SubmitAsync(input, uploads, Ip(http), ct);
             return res.Succeeded ? Results.Created($"/public/registrations/{res.Value!.Id}", res.Value) : Fail(res.Error!.Value, res.Message!);
         }).DisableAntiforgery();
+
+        // the registration form needs the list of areas before anyone can sign in; only the active areas and only what the form shows
+        pub.MapGet("/areas", async (MasterDataService master, CancellationToken ct) =>
+            Results.Ok((await master.ListAsync(MasterList.Areas, null, false, ct)).Where(a => a.Active).Select(a => new PublicArea(a.Id, a.Code, a.NameEn, a.NameAr))));
 
         // the id is not enough: the phone number given at registration must match, so ids alone reveal nothing
         pub.MapGet("/{id:guid}", async (Guid id, string? phone, RegistrationService svc, CancellationToken ct) =>
