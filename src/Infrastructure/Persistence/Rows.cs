@@ -83,3 +83,71 @@ public sealed class AppModuleRow
     public Guid? UpdatedBy { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
 }
+
+public sealed class PricingRuleRow
+{
+    public string Key { get; set; } = "";
+    public decimal Value { get; set; }
+    public string Unit { get; set; } = "";
+    public string Description { get; set; } = "";
+    public Guid? UpdatedBy { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>Columns every master list table shares.</summary>
+public interface IMasterRow
+{
+    Guid Id { get; set; }
+    string Code { get; set; }
+    string NameEn { get; set; }
+    string NameAr { get; set; }
+    bool Active { get; set; }
+}
+
+public sealed class AreaRow : IMasterRow
+{
+    public Guid Id { get; set; }
+    public string Code { get; set; } = "";
+    public string NameEn { get; set; } = "";
+    public string NameAr { get; set; } = "";
+    public Guid? ParentId { get; set; }
+    public bool Active { get; set; } = true;
+}
+
+public sealed class SpecialtyRow : IMasterRow
+{
+    public Guid Id { get; set; }
+    public string Code { get; set; } = "";
+    public string NameEn { get; set; } = "";
+    public string NameAr { get; set; } = "";
+    public bool Active { get; set; } = true;
+}
+
+public sealed class CustomerClassRow : IMasterRow
+{
+    public Guid Id { get; set; }
+    public string Kind { get; set; } = "";
+    public string Code { get; set; } = "";
+    public string NameEn { get; set; } = "";
+    public string NameAr { get; set; } = "";
+    public bool Active { get; set; } = true;
+}
+
+public sealed class ExpenseTypeRow : IMasterRow
+{
+    public Guid Id { get; set; }
+    public string Code { get; set; } = "";
+    public string NameEn { get; set; } = "";
+    public string NameAr { get; set; } = "";
+    public bool Active { get; set; } = true;
+}
+
+public sealed class ProductLineRow : IMasterRow
+{
+    public Guid Id { get; set; }
+    public string Code { get; set; } = "";
+    public string NameEn { get; set; } = "";
+    public string NameAr { get; set; } = "";
+    public bool Active { get; set; } = true;
+    public int SortOrder { get; set; }
+}
