@@ -2,6 +2,8 @@ using AxilRep.Application.Admin;
 using AxilRep.Application.Auth;
 using AxilRep.Application.Config;
 using AxilRep.Application.Catalog;
+using AxilRep.Application.Registrations;
+using AxilRep.Infrastructure.Registrations;
 using AxilRep.Application.MasterData;
 using AxilRep.Application.Notifications;
 using AxilRep.Application.Pricing;
@@ -85,6 +87,13 @@ public static class DependencyInjection
         services.AddScoped<CatalogService>();
         // stock levels come from the inventory service (E5); until it exists nothing is known and every product counts as in stock
         services.AddSingleton<IStockAvailability, NoStockAvailability>();
+        var registration = config.GetSection(RegistrationOptions.SectionName).Get<RegistrationOptions>() ?? new RegistrationOptions();
+        services.AddSingleton(registration);
+        // documents go to local disk by default; the root is a path outside the application folder in production (AXILR-125 moves this to cloud storage)
+        var storageRoot = config["Storage:Root"] ?? Path.Combine(Path.GetTempPath(), "axil-rep-files");
+        services.AddSingleton<IDocumentStorage>(new LocalDocumentStorage(storageRoot));
+        services.AddScoped<IRegistrationStore, EfRegistrationStore>();
+        services.AddScoped<RegistrationService>();
         return services;
     }
 }

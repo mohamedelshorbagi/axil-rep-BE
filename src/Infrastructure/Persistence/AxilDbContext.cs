@@ -28,6 +28,9 @@ public sealed class AxilDbContext(DbContextOptions<AxilDbContext> options) : DbC
     public DbSet<ExpenseTypeRow> ExpenseTypes => Set<ExpenseTypeRow>();
     public DbSet<ProductLineRow> ProductLines => Set<ProductLineRow>();
     public DbSet<ProductRow> Products => Set<ProductRow>();
+    public DbSet<PharmacyRow> Pharmacies => Set<PharmacyRow>();
+    public DbSet<RegistrationRequestRow> RegistrationRequests => Set<RegistrationRequestRow>();
+    public DbSet<PharmacyDocumentRow> PharmacyDocuments => Set<PharmacyDocumentRow>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -104,6 +107,61 @@ public sealed class AxilDbContext(DbContextOptions<AxilDbContext> options) : DbC
             e.Property(x => x.StorageAr).HasColumnName("storage_ar");
             e.Property(x => x.AvailabilityOverride).HasColumnName("availability_override");
             e.Property(x => x.Active).HasColumnName("active");
+        });
+
+        b.Entity<PharmacyRow>(e =>
+        {
+            e.ToTable("pharmacy").HasKey(x => x.Id);
+            e.Property(x => x.Id).HasColumnName("id");
+            e.Property(x => x.SystemCode).HasColumnName("system_code");
+            e.Property(x => x.Name).HasColumnName("name");
+            e.Property(x => x.OwnerName).HasColumnName("owner_name");
+            e.Property(x => x.Phone).HasColumnName("phone");
+            e.Property(x => x.LicenseNo).HasColumnName("license_no");
+            e.Property(x => x.CommercialRegister).HasColumnName("commercial_register");
+            e.Property(x => x.TaxNo).HasColumnName("tax_no");
+            e.Property(x => x.AreaId).HasColumnName("area_id");
+            e.Property(x => x.Address).HasColumnName("address");
+            e.Property(x => x.Latitude).HasColumnName("latitude");
+            e.Property(x => x.Longitude).HasColumnName("longitude");
+            e.Property(x => x.AppRegistered).HasColumnName("app_registered");
+            e.Property(x => x.AppUserId).HasColumnName("app_user_id");
+            e.Property(x => x.AddedBy).HasColumnName("added_by");
+            e.Property(x => x.Active).HasColumnName("active");
+        });
+
+        b.Entity<RegistrationRequestRow>(e =>
+        {
+            e.ToTable("registration_request").HasKey(x => x.Id);
+            e.Property(x => x.Id).HasColumnName("id");
+            e.Property(x => x.PharmacyId).HasColumnName("pharmacy_id");
+            e.Property(x => x.RequestedCode).HasColumnName("requested_code");
+            e.Property(x => x.Name).HasColumnName("name");
+            e.Property(x => x.OwnerName).HasColumnName("owner_name");
+            e.Property(x => x.Phone).HasColumnName("phone");
+            e.Property(x => x.LicenseNo).HasColumnName("license_no");
+            e.Property(x => x.CommercialRegister).HasColumnName("commercial_register");
+            e.Property(x => x.TaxNo).HasColumnName("tax_no");
+            e.Property(x => x.AreaId).HasColumnName("area_id");
+            e.Property(x => x.Address).HasColumnName("address");
+            e.Property(x => x.Latitude).HasColumnName("latitude");
+            e.Property(x => x.Longitude).HasColumnName("longitude");
+            e.Property(x => x.Status).HasColumnName("status");
+            e.Property(x => x.Reason).HasColumnName("reason");
+            e.Property(x => x.ReviewedBy).HasColumnName("reviewed_by");
+            e.Property(x => x.ReviewedAt).HasColumnName("reviewed_at");
+            e.Property(x => x.CreatedAt).HasColumnName("created_at").ValueGeneratedOnAdd().HasDefaultValueSql("now()");
+        });
+
+        b.Entity<PharmacyDocumentRow>(e =>
+        {
+            e.ToTable("pharmacy_document").HasKey(x => x.Id);
+            e.Property(x => x.Id).HasColumnName("id");
+            e.Property(x => x.PharmacyId).HasColumnName("pharmacy_id");
+            e.Property(x => x.RegistrationRequestId).HasColumnName("registration_request_id");
+            e.Property(x => x.Kind).HasColumnName("kind");
+            e.Property(x => x.StorageRef).HasColumnName("storage_ref");
+            e.Property(x => x.FileName).HasColumnName("file_name");
         });
 
         b.Entity<AuditLogRow>(e =>

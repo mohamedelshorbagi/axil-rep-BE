@@ -6,6 +6,8 @@ using AxilRep.Api.Catalog;
 using AxilRep.Api.MasterData;
 using AxilRep.Api.Notifications;
 using AxilRep.Api.Pricing;
+using AxilRep.Api.Registrations;
+using AxilRep.Application.Registrations;
 using AxilRep.Application.Auth;
 using AxilRep.Infrastructure;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -34,12 +36,16 @@ builder.Services.AddAuthorization();
 builder.Services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>();
 builder.Services.AddSingleton<IAuthorizationHandler, PermissionHandler>();
 
+var registrationOptions = builder.Configuration.GetSection(RegistrationOptions.SectionName).Get<RegistrationOptions>() ?? new RegistrationOptions();
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     o.AddPolicy(AuthEndpoints.LoginRateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
         http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = auth.LoginRateLimitPerMinute, Window = TimeSpan.FromMinutes(1) }));
+    o.AddPolicy(RegistrationEndpoints.RateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
+        http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = registrationOptions.RateLimitPerHour, Window = TimeSpan.FromHours(1) }));
 });
 
 builder.Services.AddOpenApi();
@@ -59,6 +65,7 @@ app.MapAdminEndpoints();
 app.MapPricingEndpoints();
 app.MapMasterDataEndpoints();
 app.MapCatalogEndpoints();
+app.MapRegistrationEndpoints();
 
 app.Run();
 
