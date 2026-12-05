@@ -69,3 +69,55 @@ public sealed class InMemoryMasterDataStore : IMasterDataStore
         return Task.FromResult(DeleteOutcome.Deleted);
     }
 }
+
+public sealed class InMemoryProductStore : AxilRep.Application.Catalog.IProductStore
+{
+    public List<AxilRep.Application.Catalog.Product> Products { get; } = [];
+    public HashSet<Guid> Lines { get; } = [];
+    public List<AuditRecord> Audits { get; } = [];
+
+    public Task<AxilRep.Application.Catalog.ProductPage> ListAsync(AxilRep.Application.Catalog.ProductQuery q, CancellationToken ct = default)
+    {
+        var rows = Products.Where(p => (q.IncludeInactive || p.Active) && (q.LineId is null || p.LineId == q.LineId)
+            && (q.Search is null || p.Code.Contains(q.Search, StringComparison.OrdinalIgnoreCase) || p.NameEn.Contains(q.Search, StringComparison.OrdinalIgnoreCase) || p.NameAr.Contains(q.Search))).OrderBy(p => p.Code).ToList();
+        return Task.FromResult(new AxilRep.Application.Catalog.ProductPage(rows.Skip(q.Skip).Take(q.Take).ToList(), rows.Count));
+    }
+
+    public Task<AxilRep.Application.Catalog.Product?> GetAsync(Guid id, CancellationToken ct = default) => Task.FromResult(Products.FirstOrDefault(p => p.Id == id));
+    public Task<bool> CodeTakenAsync(string code, Guid? exceptId, CancellationToken ct = default) => Task.FromResult(Products.Any(p => p.Code == code && p.Id != exceptId));
+    public Task<bool> LineExistsAsync(Guid lineId, CancellationToken ct = default) => Task.FromResult(Lines.Contains(lineId));
+
+    public Task<Guid> CreateAsync(AxilRep.Application.Catalog.ProductInput i, AuditRecord audit, CancellationToken ct = default)
+    {
+        var id = Guid.NewGuid();
+        Products.Add(From(id, i, "auto"));
+        Audits.Add(audit with { EntityId = id.ToString() });
+        return Task.FromResult(id);
+    }
+
+    public Task UpdateAsync(Guid id, AxilRep.Application.Catalog.ProductInput i, AuditRecord audit, CancellationToken ct = default)
+    {
+        var n = Products.FindIndex(p => p.Id == id);
+        Products[n] = From(id, i, Products[n].AvailabilityOverride);
+        Audits.Add(audit);
+        return Task.CompletedTask;
+    }
+
+    public Task SetOverrideAsync(Guid id, string value, AuditRecord audit, CancellationToken ct = default)
+    {
+        var n = Products.FindIndex(p => p.Id == id);
+        Products[n] = Products[n] with { AvailabilityOverride = value };
+        Audits.Add(audit);
+        return Task.CompletedTask;
+    }
+
+    private static AxilRep.Application.Catalog.Product From(Guid id, AxilRep.Application.Catalog.ProductInput i, string over) => new(id, i.Code, i.LineId, i.NameEn, i.NameAr, i.Dose, i.Pack,
+        i.PharmacyPrice, i.PublicPrice, i.ProductDiscountPct, i.DescriptionEn, i.DescriptionAr, i.UseEn, i.UseAr, i.HowToEn, i.HowToAr, i.StorageEn, i.StorageAr, over, i.Active);
+}
+
+public sealed class FakeStock : AxilRep.Application.Catalog.IStockAvailability
+{
+    public Dictionary<Guid, int> Levels { get; } = [];
+    public Task<IReadOnlyDictionary<Guid, int>> GetAvailableAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyDictionary<Guid, int>>(Levels.Where(l => ids.Contains(l.Key)).ToDictionary(l => l.Key, l => l.Value));
+}

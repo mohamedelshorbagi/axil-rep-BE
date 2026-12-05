@@ -2,6 +2,7 @@ using System.Threading.RateLimiting;
 using AxilRep.Api.Admin;
 using AxilRep.Api.Auth;
 using AxilRep.Api.Config;
+using AxilRep.Api.Catalog;
 using AxilRep.Api.MasterData;
 using AxilRep.Api.Notifications;
 using AxilRep.Api.Pricing;
@@ -57,6 +58,7 @@ app.MapNotificationEndpoints();
 app.MapAdminEndpoints();
 app.MapPricingEndpoints();
 app.MapMasterDataEndpoints();
+app.MapCatalogEndpoints();
 
 app.Run();
 
