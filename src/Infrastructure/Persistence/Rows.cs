@@ -175,3 +175,55 @@ public sealed class ProductRow
     public string AvailabilityOverride { get; set; } = "auto";
     public bool Active { get; set; } = true;
 }
+
+public sealed class PharmacyRow
+{
+    public Guid Id { get; set; }
+    public string SystemCode { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string? OwnerName { get; set; }
+    public string? Phone { get; set; }
+    public string? LicenseNo { get; set; }
+    public string? CommercialRegister { get; set; }
+    public string? TaxNo { get; set; }
+    public Guid? AreaId { get; set; }
+    public string? Address { get; set; }
+    public decimal? Latitude { get; set; }
+    public decimal? Longitude { get; set; }
+    public bool AppRegistered { get; set; }
+    public Guid? AppUserId { get; set; }
+    public Guid? AddedBy { get; set; }
+    public bool Active { get; set; } = true;
+}
+
+public sealed class RegistrationRequestRow
+{
+    public Guid Id { get; set; }
+    public Guid? PharmacyId { get; set; }
+    public string? RequestedCode { get; set; }
+    public string? Name { get; set; }
+    public string? OwnerName { get; set; }
+    public string Phone { get; set; } = "";
+    public string? LicenseNo { get; set; }
+    public string? CommercialRegister { get; set; }
+    public string? TaxNo { get; set; }
+    public Guid? AreaId { get; set; }
+    public string? Address { get; set; }
+    public decimal? Latitude { get; set; }
+    public decimal? Longitude { get; set; }
+    public string Status { get; set; } = "pending";
+    public string? Reason { get; set; }
+    public Guid? ReviewedBy { get; set; }
+    public DateTimeOffset? ReviewedAt { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
+public sealed class PharmacyDocumentRow
+{
+    public Guid Id { get; set; }
+    public Guid? PharmacyId { get; set; }
+    public Guid? RegistrationRequestId { get; set; }
+    public string Kind { get; set; } = "";
+    public string StorageRef { get; set; } = "";
+    public string? FileName { get; set; }
+}
