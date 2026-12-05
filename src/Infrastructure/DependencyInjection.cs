@@ -1,6 +1,7 @@
 using AxilRep.Application.Admin;
 using AxilRep.Application.Auth;
 using AxilRep.Application.Config;
+using AxilRep.Application.Catalog;
 using AxilRep.Application.MasterData;
 using AxilRep.Application.Notifications;
 using AxilRep.Application.Pricing;
@@ -8,6 +9,7 @@ using AxilRep.Application.Sms;
 using AxilRep.Infrastructure.Admin;
 using AxilRep.Infrastructure.Auth;
 using AxilRep.Infrastructure.Config;
+using AxilRep.Infrastructure.Catalog;
 using AxilRep.Infrastructure.MasterData;
 using AxilRep.Infrastructure.Notifications;
 using AxilRep.Infrastructure.Pricing;
@@ -79,6 +81,10 @@ public static class DependencyInjection
         services.AddScoped<PricingService>();
         services.AddScoped<IMasterDataStore, EfMasterDataStore>();
         services.AddScoped<MasterDataService>();
+        services.AddScoped<IProductStore, EfProductStore>();
+        services.AddScoped<CatalogService>();
+        // stock levels come from the inventory service (E5); until it exists nothing is known and every product counts as in stock
+        services.AddSingleton<IStockAvailability, NoStockAvailability>();
         return services;
     }
 }

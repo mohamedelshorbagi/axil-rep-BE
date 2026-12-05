@@ -27,6 +27,7 @@ public sealed class AxilDbContext(DbContextOptions<AxilDbContext> options) : DbC
     public DbSet<CustomerClassRow> CustomerClasses => Set<CustomerClassRow>();
     public DbSet<ExpenseTypeRow> ExpenseTypes => Set<ExpenseTypeRow>();
     public DbSet<ProductLineRow> ProductLines => Set<ProductLineRow>();
+    public DbSet<ProductRow> Products => Set<ProductRow>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -79,6 +80,31 @@ public sealed class AxilDbContext(DbContextOptions<AxilDbContext> options) : DbC
         MapMaster<CustomerClassRow>(b, "customer_class", e => e.Property(x => x.Kind).HasColumnName("kind"));
         MapMaster<ExpenseTypeRow>(b, "expense_type");
         MapMaster<ProductLineRow>(b, "product_line", e => e.Property(x => x.SortOrder).HasColumnName("sort_order"));
+
+        b.Entity<ProductRow>(e =>
+        {
+            e.ToTable("product").HasKey(x => x.Id);
+            e.Property(x => x.Id).HasColumnName("id");
+            e.Property(x => x.Code).HasColumnName("code");
+            e.Property(x => x.LineId).HasColumnName("line_id");
+            e.Property(x => x.NameEn).HasColumnName("name_en");
+            e.Property(x => x.NameAr).HasColumnName("name_ar");
+            e.Property(x => x.Dose).HasColumnName("dose");
+            e.Property(x => x.Pack).HasColumnName("pack");
+            e.Property(x => x.PharmacyPrice).HasColumnName("pharmacy_price");
+            e.Property(x => x.PublicPrice).HasColumnName("public_price");
+            e.Property(x => x.ProductDiscountPct).HasColumnName("product_discount_pct");
+            e.Property(x => x.DescriptionEn).HasColumnName("description_en");
+            e.Property(x => x.DescriptionAr).HasColumnName("description_ar");
+            e.Property(x => x.UseEn).HasColumnName("use_en");
+            e.Property(x => x.UseAr).HasColumnName("use_ar");
+            e.Property(x => x.HowToEn).HasColumnName("how_to_en");
+            e.Property(x => x.HowToAr).HasColumnName("how_to_ar");
+            e.Property(x => x.StorageEn).HasColumnName("storage_en");
+            e.Property(x => x.StorageAr).HasColumnName("storage_ar");
+            e.Property(x => x.AvailabilityOverride).HasColumnName("availability_override");
+            e.Property(x => x.Active).HasColumnName("active");
+        });
 
         b.Entity<AuditLogRow>(e =>
         {

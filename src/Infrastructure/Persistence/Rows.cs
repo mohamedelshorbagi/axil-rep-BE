@@ -151,3 +151,27 @@ public sealed class ProductLineRow : IMasterRow
     public bool Active { get; set; } = true;
     public int SortOrder { get; set; }
 }
+
+public sealed class ProductRow
+{
+    public Guid Id { get; set; }
+    public string Code { get; set; } = "";
+    public Guid LineId { get; set; }
+    public string NameEn { get; set; } = "";
+    public string NameAr { get; set; } = "";
+    public string? Dose { get; set; }
+    public string? Pack { get; set; }
+    public decimal PharmacyPrice { get; set; }
+    public decimal PublicPrice { get; set; }
+    public decimal ProductDiscountPct { get; set; }
+    public string? DescriptionEn { get; set; }
+    public string? DescriptionAr { get; set; }
+    public string? UseEn { get; set; }
+    public string? UseAr { get; set; }
+    public string? HowToEn { get; set; }
+    public string? HowToAr { get; set; }
+    public string? StorageEn { get; set; }
+    public string? StorageAr { get; set; }
+    public string AvailabilityOverride { get; set; } = "auto";
+    public bool Active { get; set; } = true;
+}
