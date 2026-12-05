@@ -25,6 +25,8 @@ public class ApiFactory : WebApplicationFactory<Program>
     public FakeNotificationStore Notifications { get; } = new();
     public InMemorySmsMessageStore Sms { get; } = new();
     public InMemoryAdminStore Admin { get; }
+    public InMemoryPricingStore Pricing { get; } = new();
+    public InMemoryMasterDataStore Master { get; } = new();
 
     public ApiFactory() => Admin = new InMemoryAdminStore(Store);
 
@@ -48,6 +50,10 @@ public class ApiFactory : WebApplicationFactory<Program>
             s.RemoveAll<AxilRep.Application.Admin.IAuditWriter>();
             s.AddSingleton<AxilRep.Application.Admin.IAdminStore>(Admin);
             s.AddSingleton<AxilRep.Application.Admin.IAuditWriter>(Admin);
+            s.RemoveAll<AxilRep.Application.Pricing.IPricingStore>();
+            s.AddSingleton<AxilRep.Application.Pricing.IPricingStore>(Pricing);
+            s.RemoveAll<AxilRep.Application.MasterData.IMasterDataStore>();
+            s.AddSingleton<AxilRep.Application.MasterData.IMasterDataStore>(Master);
         });
     }
 

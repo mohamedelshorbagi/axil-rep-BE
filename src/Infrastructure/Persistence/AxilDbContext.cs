@@ -21,6 +21,12 @@ public sealed class AxilDbContext(DbContextOptions<AxilDbContext> options) : DbC
     public DbSet<CompanySettingRow> CompanySettings => Set<CompanySettingRow>();
     public DbSet<AppModuleRow> AppModules => Set<AppModuleRow>();
     public DbSet<AuditLogRow> AuditLog => Set<AuditLogRow>();
+    public DbSet<PricingRuleRow> PricingRules => Set<PricingRuleRow>();
+    public DbSet<AreaRow> Areas => Set<AreaRow>();
+    public DbSet<SpecialtyRow> Specialties => Set<SpecialtyRow>();
+    public DbSet<CustomerClassRow> CustomerClasses => Set<CustomerClassRow>();
+    public DbSet<ExpenseTypeRow> ExpenseTypes => Set<ExpenseTypeRow>();
+    public DbSet<ProductLineRow> ProductLines => Set<ProductLineRow>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -56,6 +62,23 @@ public sealed class AxilDbContext(DbContextOptions<AxilDbContext> options) : DbC
             e.Property(x => x.Code).HasColumnName("code");
             e.Property(x => x.Description).HasColumnName("description");
         });
+
+        b.Entity<PricingRuleRow>(e =>
+        {
+            e.ToTable("pricing_rule").HasKey(x => x.Key);
+            e.Property(x => x.Key).HasColumnName("key");
+            e.Property(x => x.Value).HasColumnName("value");
+            e.Property(x => x.Unit).HasColumnName("unit");
+            e.Property(x => x.Description).HasColumnName("description");
+            e.Property(x => x.UpdatedBy).HasColumnName("updated_by");
+            e.Property(x => x.UpdatedAt).HasColumnName("updated_at");
+        });
+
+        MapMaster<AreaRow>(b, "area", e => e.Property(x => x.ParentId).HasColumnName("parent_id"));
+        MapMaster<SpecialtyRow>(b, "specialty");
+        MapMaster<CustomerClassRow>(b, "customer_class", e => e.Property(x => x.Kind).HasColumnName("kind"));
+        MapMaster<ExpenseTypeRow>(b, "expense_type");
+        MapMaster<ProductLineRow>(b, "product_line", e => e.Property(x => x.SortOrder).HasColumnName("sort_order"));
 
         b.Entity<AuditLogRow>(e =>
         {
@@ -188,6 +211,21 @@ public sealed class AxilDbContext(DbContextOptions<AxilDbContext> options) : DbC
             e.Property(x => x.SortOrder).HasColumnName("sort_order");
             e.Property(x => x.UpdatedBy).HasColumnName("updated_by");
             e.Property(x => x.UpdatedAt).HasColumnName("updated_at");
+        });
+    }
+
+    private static void MapMaster<T>(ModelBuilder b, string table, Action<Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<T>>? extra = null)
+        where T : class, IMasterRow
+    {
+        b.Entity<T>(e =>
+        {
+            e.ToTable(table).HasKey(x => x.Id);
+            e.Property(x => x.Id).HasColumnName("id");
+            e.Property(x => x.Code).HasColumnName("code");
+            e.Property(x => x.NameEn).HasColumnName("name_en");
+            e.Property(x => x.NameAr).HasColumnName("name_ar");
+            e.Property(x => x.Active).HasColumnName("active");
+            extra?.Invoke(e);
         });
     }
 }

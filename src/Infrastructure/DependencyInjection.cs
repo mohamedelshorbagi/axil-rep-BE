@@ -1,12 +1,16 @@
 using AxilRep.Application.Admin;
 using AxilRep.Application.Auth;
 using AxilRep.Application.Config;
+using AxilRep.Application.MasterData;
 using AxilRep.Application.Notifications;
+using AxilRep.Application.Pricing;
 using AxilRep.Application.Sms;
 using AxilRep.Infrastructure.Admin;
 using AxilRep.Infrastructure.Auth;
 using AxilRep.Infrastructure.Config;
+using AxilRep.Infrastructure.MasterData;
 using AxilRep.Infrastructure.Notifications;
+using AxilRep.Infrastructure.Pricing;
 using AxilRep.Infrastructure.Persistence;
 using AxilRep.Infrastructure.Sms;
 using Microsoft.EntityFrameworkCore;
@@ -71,6 +75,10 @@ public static class DependencyInjection
         services.AddScoped<IAdminStore>(sp => sp.GetRequiredService<EfAdminStore>());
         services.AddScoped<IAuditWriter>(sp => sp.GetRequiredService<EfAdminStore>());
         services.AddScoped<AdminService>();
+        services.AddScoped<IPricingStore, EfPricingStore>();
+        services.AddScoped<PricingService>();
+        services.AddScoped<IMasterDataStore, EfMasterDataStore>();
+        services.AddScoped<MasterDataService>();
         return services;
     }
 }

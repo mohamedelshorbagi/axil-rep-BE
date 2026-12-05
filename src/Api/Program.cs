@@ -2,7 +2,9 @@ using System.Threading.RateLimiting;
 using AxilRep.Api.Admin;
 using AxilRep.Api.Auth;
 using AxilRep.Api.Config;
+using AxilRep.Api.MasterData;
 using AxilRep.Api.Notifications;
+using AxilRep.Api.Pricing;
 using AxilRep.Application.Auth;
 using AxilRep.Infrastructure;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -53,6 +55,8 @@ app.MapAuthEndpoints();
 app.MapConfigEndpoints();
 app.MapNotificationEndpoints();
 app.MapAdminEndpoints();
+app.MapPricingEndpoints();
+app.MapMasterDataEndpoints();
 
 app.Run();
 
