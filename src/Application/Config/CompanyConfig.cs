@@ -1,4 +1,5 @@
 using System.Text.Json;
+using AxilRep.Application.Admin;
 
 namespace AxilRep.Application.Config;
 
@@ -15,15 +16,22 @@ public interface ICompanyConfigStore
     Task<IReadOnlyDictionary<string, string>> GetSettingsAsync(IReadOnlyCollection<string> prefixes, CancellationToken ct = default);
     Task<IReadOnlyList<ModuleInfo>> GetModulesAsync(CancellationToken ct = default);
     /// <summary>Inserts or updates one setting (raw JSON). Used by the admin screens.</summary>
-    Task SetSettingAsync(string key, string jsonValue, Guid? updatedBy, CancellationToken ct = default);
+    Task SetSettingAsync(string key, string jsonValue, Guid? updatedBy, CancellationToken ct = default, AuditRecord? audit = null);
     /// <summary>False when the module code does not exist.</summary>
-    Task<bool> SetModuleEnabledAsync(string code, bool enabled, Guid? updatedBy, CancellationToken ct = default);
+    /// <summary>When <paramref name="audit"/> is given the store fills before/after and writes it in the same transaction.</summary>
+    Task<bool> SetModuleEnabledAsync(string code, bool enabled, Guid? updatedBy, CancellationToken ct = default, AuditRecord? audit = null);
 }
 
 public sealed class CompanyConfigService(ICompanyConfigStore store)
 {
     /// <summary>Only these setting groups are ever returned by the public endpoint.</summary>
     public static readonly string[] PublicPrefixes = ["branding.", "locale."];
+
+    public Task<IReadOnlyList<ModuleInfo>> GetModulesAsync(CancellationToken ct = default) => store.GetModulesAsync(ct);
+
+    /// <summary>Switches a module on or off and records who did it. False when the code is unknown.</summary>
+    public Task<bool> SetModuleEnabledAsync(string code, bool enabled, Guid actor, string? ip, CancellationToken ct = default) =>
+        store.SetModuleEnabledAsync(code, enabled, actor, ct, new AuditRecord(actor, "module.toggle", "module", code, Ip: ip));
 
     public async Task<PublicConfig> GetPublicAsync(CancellationToken ct = default)
     {

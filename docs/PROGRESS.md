@@ -16,6 +16,8 @@ None.
 
 ## Waiting for review
 - AXILR-94 Notification service: in-app inbox (list, unread count, mark read, read all), device tokens (register/remove), EN/AR templates with placeholders, push abstraction with log-only stub (`Push:Provider`), SMS written to the separate `sms_messages` table through EF Core, automatic retry worker (`Sms:RetryIntervalSeconds`, `Sms:MaxAttempts`), manual resend, SMS report API (`/sms/messages`, `/sms/report`, `/sms/messages/{id}/resend`; permissions `sms.view`, `sms.resend`).
+- AXILR-46 Admin APIs with audit logging: users (list/search/page, get, create, update, activate/deactivate, roles, scopes, resend set-password link), roles with their permissions (list, replace a role's permissions; the `admin` role is locked), permissions list, modules (list, switch on/off), audit log query (`/admin/audit`, filters entity type, entity id, actor, action, date range, paging). Permissions `users.manage`, `roles.manage`, `modules.manage`, `audit.view`. Every change writes its `audit_log` row in the same database transaction as the change (before/after JSON, actor, IP). Deactivating a user revokes all their refresh sessions. `RequireModule("code")` endpoint filter answers 404 for a switched-off module (ready for the module APIs; no module-bound route exists yet). Rules: e-mail or phone required, unique e-mail (case-insensitive) and phone, manager must exist and cannot create a reporting loop, a global scope has no reference and stands alone, an admin cannot deactivate themselves or drop their own admin role.
+  - Known gaps: the set-password link is sent by SMS only; a user with no phone gets `passwordLinkSent: false` (no e-mail channel yet). Creating roles is not offered (roles are seeded by axil-rep-DB). Company settings other than module switches have no admin endpoint yet (the store already accepts an audit record for them).
   Checks run (manual, no CI): `dotnet build` 0 errors; `dotnet test` 62 passed with a real PostgreSQL 16.15 holding the axil-rep-DB V001-V006 schema, 54 passed and 8 skipped without a database.
   Not done: FCM adapter (needs a Google package not yet approved; only the log-only stub exists), delivery-status callbacks from an SMS provider, event subscriptions from order/registration/discount flows (those flows do not exist yet), Hangfire (a plain background worker is used), PostgreSQL 18 run. The permissions `sms.view` and `sms.resend` must be seeded by the axil-rep-DB repo (separate PR).
 
@@ -35,7 +37,7 @@ None.
 | Plane ID | Task | Story | Status |
 |---|---|---|---|
 | AXILR-42 | Authentication API and role/scope authorization | S1.1 | In Review (PR #4) |
-| AXILR-46 | User, role and module-configuration APIs with audit logging | S1.2 | Backlog |
+| AXILR-46 | User, role and module-configuration APIs with audit logging | S1.2 | In Review |
 | AXILR-48 | Per-company configuration | S1.3 | Backlog |
 | AXILR-51 | Product catalog API with availability | S2.1 | Backlog |
 | AXILR-53 | Pricing and loyalty rules plus master data | S2.2 | Backlog |

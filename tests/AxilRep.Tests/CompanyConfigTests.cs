@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using AxilRep.Application.Admin;
 using AxilRep.Application.Config;
 using AxilRep.Infrastructure.Config;
 using AxilRep.Infrastructure.Persistence;
@@ -20,16 +21,19 @@ public sealed class FakeConfigStore : ICompanyConfigStore
 
     public Task<IReadOnlyList<ModuleInfo>> GetModulesAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<ModuleInfo>>(Modules);
 
-    public Task SetSettingAsync(string key, string jsonValue, Guid? updatedBy, CancellationToken ct = default)
+    public Task SetSettingAsync(string key, string jsonValue, Guid? updatedBy, CancellationToken ct = default, AuditRecord? audit = null)
     {
         Settings[key] = jsonValue;
         return Task.CompletedTask;
     }
 
-    public Task<bool> SetModuleEnabledAsync(string code, bool enabled, Guid? updatedBy, CancellationToken ct = default)
+    public List<AuditRecord> Audits { get; } = [];
+
+    public Task<bool> SetModuleEnabledAsync(string code, bool enabled, Guid? updatedBy, CancellationToken ct = default, AuditRecord? audit = null)
     {
         var i = Modules.FindIndex(m => m.Code == code);
         if (i < 0) return Task.FromResult(false);
+        if (audit is not null) Audits.Add(audit with { BeforeJson = $"{{\"enabled\":{Modules[i].Enabled.ToString().ToLowerInvariant()}}}", AfterJson = $"{{\"enabled\":{enabled.ToString().ToLowerInvariant()}}}" });
         Modules[i] = Modules[i] with { Enabled = enabled };
         return Task.FromResult(true);
     }

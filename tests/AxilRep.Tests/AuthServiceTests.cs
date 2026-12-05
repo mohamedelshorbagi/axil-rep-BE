@@ -184,15 +184,4 @@ public class AuthServiceTests
         Assert.Empty(_sender.Sent);
         Assert.Empty(_store.Tokens);
     }
-
-    private sealed class CapturingSender : ISmsSender
-    {
-        public List<(string Phone, string Body)> Sent { get; } = [];
-        public string ProviderName => "test";
-        public Task<SmsSendResult> SendAsync(string phone, string body, CancellationToken ct = default)
-        {
-            Sent.Add((phone, body));
-            return Task.FromResult(new SmsSendResult(true, "id", null));
-        }
-    }
 }

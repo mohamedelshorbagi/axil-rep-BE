@@ -1,7 +1,9 @@
+using AxilRep.Application.Admin;
 using AxilRep.Application.Auth;
 using AxilRep.Application.Config;
 using AxilRep.Application.Notifications;
 using AxilRep.Application.Sms;
+using AxilRep.Infrastructure.Admin;
 using AxilRep.Infrastructure.Auth;
 using AxilRep.Infrastructure.Config;
 using AxilRep.Infrastructure.Notifications;
@@ -65,6 +67,10 @@ public static class DependencyInjection
         services.AddScoped<INotificationStore, EfNotificationStore>();
         services.AddScoped<NotificationService>();
         services.AddScoped<AuthService>();
+        services.AddScoped<EfAdminStore>();
+        services.AddScoped<IAdminStore>(sp => sp.GetRequiredService<EfAdminStore>());
+        services.AddScoped<IAuditWriter>(sp => sp.GetRequiredService<EfAdminStore>());
+        services.AddScoped<AdminService>();
         return services;
     }
 }
