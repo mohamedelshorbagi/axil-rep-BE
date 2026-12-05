@@ -19,12 +19,30 @@ public sealed class RoleRow
 {
     public Guid Id { get; set; }
     public string Code { get; set; } = "";
+    public string NameEn { get; set; } = "";
+    public string NameAr { get; set; } = "";
+    public string Hierarchy { get; set; } = "";
 }
 
 public sealed class PermissionRow
 {
     public Guid Id { get; set; }
     public string Code { get; set; } = "";
+    public string Description { get; set; } = "";
+}
+
+public sealed class AuditLogRow
+{
+    public long Id { get; set; }
+    public DateTimeOffset OccurredAt { get; set; }
+    public Guid? ActorUserId { get; set; }
+    public string Action { get; set; } = "";
+    public string EntityType { get; set; } = "";
+    public string? EntityId { get; set; }
+    public string? BeforeData { get; set; }   // raw JSON, stored as jsonb
+    public string? AfterData { get; set; }
+    public string? IpAddress { get; set; }
+    public string? CorrelationId { get; set; }
 }
 
 public sealed class RolePermissionRow

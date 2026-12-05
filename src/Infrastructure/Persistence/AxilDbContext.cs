@@ -20,6 +20,7 @@ public sealed class AxilDbContext(DbContextOptions<AxilDbContext> options) : DbC
     public DbSet<DeviceToken> DeviceTokens => Set<DeviceToken>();
     public DbSet<CompanySettingRow> CompanySettings => Set<CompanySettingRow>();
     public DbSet<AppModuleRow> AppModules => Set<AppModuleRow>();
+    public DbSet<AuditLogRow> AuditLog => Set<AuditLogRow>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -43,6 +44,9 @@ public sealed class AxilDbContext(DbContextOptions<AxilDbContext> options) : DbC
             e.ToTable("role").HasKey(x => x.Id);
             e.Property(x => x.Id).HasColumnName("id");
             e.Property(x => x.Code).HasColumnName("code");
+            e.Property(x => x.NameEn).HasColumnName("name_en");
+            e.Property(x => x.NameAr).HasColumnName("name_ar");
+            e.Property(x => x.Hierarchy).HasColumnName("hierarchy");
         });
 
         b.Entity<PermissionRow>(e =>
@@ -50,6 +54,22 @@ public sealed class AxilDbContext(DbContextOptions<AxilDbContext> options) : DbC
             e.ToTable("permission").HasKey(x => x.Id);
             e.Property(x => x.Id).HasColumnName("id");
             e.Property(x => x.Code).HasColumnName("code");
+            e.Property(x => x.Description).HasColumnName("description");
+        });
+
+        b.Entity<AuditLogRow>(e =>
+        {
+            e.ToTable("audit_log").HasKey(x => x.Id);
+            e.Property(x => x.Id).HasColumnName("id").ValueGeneratedOnAdd();
+            e.Property(x => x.OccurredAt).HasColumnName("occurred_at");
+            e.Property(x => x.ActorUserId).HasColumnName("actor_user_id");
+            e.Property(x => x.Action).HasColumnName("action");
+            e.Property(x => x.EntityType).HasColumnName("entity_type");
+            e.Property(x => x.EntityId).HasColumnName("entity_id");
+            e.Property(x => x.BeforeData).HasColumnName("before_data").HasColumnType("jsonb");
+            e.Property(x => x.AfterData).HasColumnName("after_data").HasColumnType("jsonb");
+            e.Property(x => x.IpAddress).HasColumnName("ip_address");
+            e.Property(x => x.CorrelationId).HasColumnName("correlation_id");
         });
 
         b.Entity<RolePermissionRow>(e =>

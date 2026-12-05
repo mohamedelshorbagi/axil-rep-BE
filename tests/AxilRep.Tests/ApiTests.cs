@@ -24,6 +24,9 @@ public class ApiFactory : WebApplicationFactory<Program>
     public FakeAuthStore Store { get; } = new();
     public FakeNotificationStore Notifications { get; } = new();
     public InMemorySmsMessageStore Sms { get; } = new();
+    public InMemoryAdminStore Admin { get; }
+
+    public ApiFactory() => Admin = new InMemoryAdminStore(Store);
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -41,6 +44,10 @@ public class ApiFactory : WebApplicationFactory<Program>
             s.AddSingleton<INotificationStore>(Notifications);
             s.RemoveAll<ISmsMessageStore>();
             s.AddSingleton<ISmsMessageStore>(Sms);
+            s.RemoveAll<AxilRep.Application.Admin.IAdminStore>();
+            s.RemoveAll<AxilRep.Application.Admin.IAuditWriter>();
+            s.AddSingleton<AxilRep.Application.Admin.IAdminStore>(Admin);
+            s.AddSingleton<AxilRep.Application.Admin.IAuditWriter>(Admin);
         });
     }
 

@@ -101,9 +101,16 @@ public sealed class AuthService(
     public async Task RequestPasswordResetAsync(string identifier, CancellationToken ct = default)
     {
         var user = string.IsNullOrWhiteSpace(identifier) ? null : await store.FindUserAsync(identifier.Trim(), ct);
-        if (user is null || !user.IsActive || user.Phone is null) return;
+        if (user is null) return;
+        await SendPasswordLinkAsync(user, PasswordPurpose.ResetPassword, ct);
+    }
 
-        var raw = await CreatePasswordLinkAsync(user.Id, PasswordPurpose.ResetPassword, ct);
+    /// <summary>Creates a single-use link and sends it by SMS. False when the user is inactive or has no phone (no e-mail channel yet).</summary>
+    public async Task<bool> SendPasswordLinkAsync(UserAccount user, string purpose, CancellationToken ct = default)
+    {
+        if (!user.IsActive || user.Phone is null) return false;
+
+        var raw = await CreatePasswordLinkAsync(user.Id, purpose, ct);
         var link = $"{options.PublicBaseUrl.TrimEnd('/')}/set-password?token={Uri.EscapeDataString(raw)}";
         await sms.SendAsync(new SmsMessage
         {
@@ -113,6 +120,7 @@ public sealed class AuthService(
             Language = user.Locale,
             Body = link
         }, ct);
+        return true;
     }
 
     public async Task<AuthResult<bool>> SetPasswordAsync(string token, string newPassword, CancellationToken ct = default)

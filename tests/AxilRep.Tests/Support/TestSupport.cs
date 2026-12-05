@@ -1,3 +1,4 @@
+using AxilRep.Application.Sms;
 using AxilRep.Application.Auth;
 using AxilRep.Domain.Identity;
 
@@ -134,5 +135,16 @@ public sealed class FakePushSender(bool succeed = true, bool throws = false) : A
         if (throws) throw new InvalidOperationException("push boom");
         Sent.Add((platform, token, title, body));
         return Task.FromResult(new AxilRep.Application.Notifications.PushResult(succeed, succeed ? null : "rejected"));
+    }
+}
+
+public sealed class CapturingSender : ISmsSender
+{
+    public List<(string Phone, string Body)> Sent { get; } = [];
+    public string ProviderName => "test";
+    public Task<SmsSendResult> SendAsync(string phone, string body, CancellationToken ct = default)
+    {
+        Sent.Add((phone, body));
+        return Task.FromResult(new SmsSendResult(true, "id", null));
     }
 }

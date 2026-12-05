@@ -1,4 +1,6 @@
+using AxilRep.Application.Admin;
 using AxilRep.Application.Config;
+using AxilRep.Infrastructure.Admin;
 using AxilRep.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -17,19 +19,24 @@ public sealed class EfCompanyConfigStore(AxilDbContext db) : ICompanyConfigStore
         (await db.AppModules.AsNoTracking().OrderBy(m => m.SortOrder).ToListAsync(ct))
         .Select(m => new ModuleInfo(m.Code, m.NameEn, m.NameAr, m.Enabled, m.SortOrder)).ToList();
 
-    public async Task SetSettingAsync(string key, string jsonValue, Guid? updatedBy, CancellationToken ct = default)
+    public async Task SetSettingAsync(string key, string jsonValue, Guid? updatedBy, CancellationToken ct = default, AuditRecord? audit = null)
     {
         var row = await db.CompanySettings.FirstOrDefaultAsync(s => s.Key == key, ct);
+        var before = row?.Value;
         if (row is null) db.CompanySettings.Add(new CompanySettingRow { Key = key, Value = jsonValue, UpdatedBy = updatedBy, UpdatedAt = DateTimeOffset.UtcNow });
         else { row.Value = jsonValue; row.UpdatedBy = updatedBy; row.UpdatedAt = DateTimeOffset.UtcNow; }
+        if (audit is not null) db.AuditLog.Add(EfAdminStore.ToRow(audit with { BeforeJson = before, AfterJson = jsonValue }));
         await db.SaveChangesAsync(ct);
     }
 
-    public async Task<bool> SetModuleEnabledAsync(string code, bool enabled, Guid? updatedBy, CancellationToken ct = default)
+    public async Task<bool> SetModuleEnabledAsync(string code, bool enabled, Guid? updatedBy, CancellationToken ct = default, AuditRecord? audit = null)
     {
         var row = await db.AppModules.FirstOrDefaultAsync(m => m.Code == code, ct);
         if (row is null) return false;
+        var was = row.Enabled;
         row.Enabled = enabled; row.UpdatedBy = updatedBy; row.UpdatedAt = DateTimeOffset.UtcNow;
+        if (audit is not null)
+            db.AuditLog.Add(EfAdminStore.ToRow(audit with { BeforeJson = $"{{\"enabled\":{(was ? "true" : "false")}}}", AfterJson = $"{{\"enabled\":{(enabled ? "true" : "false")}}}" }));
         await db.SaveChangesAsync(ct);
         return true;
     }
