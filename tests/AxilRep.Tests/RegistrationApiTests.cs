@@ -92,6 +92,23 @@ public class RegistrationApiTests(ApiFactory factory) : IClassFixture<ApiFactory
     }
 
     [Fact]
+    public async Task The_registration_form_can_list_the_active_areas_without_signing_in()
+    {
+        factory.Master.Lists[AxilRep.Application.MasterData.MasterList.Areas].AddRange(
+        [
+            new(Guid.NewGuid(), "NC", "Nasr City", "مدينة نصر", true, null, null, null),
+            new(Guid.NewGuid(), "OLD", "Closed", "مغلقة", false, null, null, null)
+        ]);
+        var r = await Client().GetAsync("/public/registrations/areas");
+        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+        var list = await r.Content.ReadFromJsonAsync<JsonElement>();
+        var codes = list.EnumerateArray().Select(a => a.GetProperty("code").GetString()).ToList();
+        Assert.Contains("NC", codes);
+        Assert.DoesNotContain("OLD", codes);
+        Assert.False(list[0].TryGetProperty("active", out _));
+    }
+
+    [Fact]
     public async Task Bad_uploads_are_refused_with_400_and_nothing_is_stored()
     {
         Assert.Equal(HttpStatusCode.BadRequest, (await Client().PostAsync("/public/registrations", Form(_area, "01005550001", license: "MZ-an-exe-renamed"u8.ToArray()))).StatusCode);
