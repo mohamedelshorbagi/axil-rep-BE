@@ -143,6 +143,14 @@ public sealed class DoctorService(IDoctorStore store)
         return AdminResult<IReadOnlyList<Guid>>.Ok(await store.RepAreasAsync(repId, ct));
     }
 
+    public async Task<AdminResult<IReadOnlyList<RepOption>>> RepsAsync(DoctorCaller who, CancellationToken ct = default) =>
+        who.CanManage ? AdminResult<IReadOnlyList<RepOption>>.Ok(await store.ListRepsAsync(ct)) : Fail<IReadOnlyList<RepOption>>(AdminError.Forbidden, "You cannot assign doctors");
+
+    public async Task<AdminResult<IReadOnlyList<PharmacyOption>>> PharmacyLookupAsync(string? search, DoctorCaller who, CancellationToken ct = default) =>
+        who.CanManage
+            ? AdminResult<IReadOnlyList<PharmacyOption>>.Ok(await store.SearchPharmaciesAsync(Blank(search), OrderDeskService.AreasOf(new DeskCaller(who.UserId, who.Scopes)), 20, ct))
+            : Fail<IReadOnlyList<PharmacyOption>>(AdminError.Forbidden, "You cannot link pharmacies");
+
     private static DoctorInput ToInput(DoctorView d) => new(d.Code, d.FullName, d.Title, d.SpecialtyId, d.ClassId, d.AreaId, d.Phone, d.ClinicAddress, d.Latitude, d.Longitude,
         d.PatientsPerWeek, d.IsPrescriber, d.VisitDays, d.VisitFrom, d.VisitTo, d.Active);
 

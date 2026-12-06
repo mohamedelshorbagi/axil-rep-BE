@@ -62,6 +62,11 @@ public sealed class InMemoryDoctorStore : IDoctorStore
         return Task.FromResult(AssignOutcome.Changed);
     }
     public Task<IReadOnlyList<AssignmentEntry>> HistoryAsync(Guid doctorId, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<AssignmentEntry>>([]);
+    public Task<IReadOnlyList<RepOption>> ListRepsAsync(CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<RepOption>>(Reps.Values.Where(r => r.Active).Select(r => new RepOption(r.Id, r.FullName)).ToList());
+    public (string? Search, IReadOnlyList<Guid>? Areas)? LastSearch { get; private set; }
+    public Task<IReadOnlyList<PharmacyOption>> SearchPharmaciesAsync(string? search, IReadOnlyList<Guid>? areas, int take, CancellationToken ct = default)
+    { LastSearch = (search, areas); return Task.FromResult<IReadOnlyList<PharmacyOption>>(Pharmacies.Select(p => new PharmacyOption(p, "C", "P", null)).ToList()); }
     public Task<RepRef?> GetRepAsync(Guid repId, CancellationToken ct = default) => Task.FromResult(Reps.GetValueOrDefault(repId));
     public Task<IReadOnlyList<Guid>> RepAreasAsync(Guid repId, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<Guid>>(RepAreas.GetValueOrDefault(repId) ?? []);
     public Task<bool> SetRepAreasAsync(Guid repId, IReadOnlyList<Guid> areaIds, Guid? by, AuditRecord audit, CancellationToken ct = default)

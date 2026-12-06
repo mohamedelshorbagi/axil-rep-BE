@@ -173,4 +173,17 @@ public class DoctorServiceTests
         var page = (await _svc.ListAsync(new DoctorQuery("  Dr 1 ", null, null, null, null, false, false, -5, 9999), Manager())).Value!;
         Assert.Equal(1, page.Total);
     }
+
+    [Fact]
+    public async Task Lookups_are_for_managers_and_pharmacies_follow_the_area_scope()
+    {
+        Assert.Equal(["Rep One", "Rep Two"], (await _svc.RepsAsync(Manager())).Value!.Select(r => r.FullName).Order());
+        Assert.Equal(AdminError.Forbidden, (await _svc.RepsAsync(Rep(_repOne))).Error);
+        Assert.Equal(AdminError.Forbidden, (await _svc.PharmacyLookupAsync("x", Rep(_repOne))).Error);
+        await _svc.PharmacyLookupAsync("  al  ", Manager($"area:{_areaA}"));
+        Assert.Equal("al", _store.LastSearch!.Value.Search);
+        Assert.Equal([_areaA], _store.LastSearch.Value.Areas);
+        await _svc.PharmacyLookupAsync(null, Manager());
+        Assert.Null(_store.LastSearch.Value.Areas);
+    }
 }

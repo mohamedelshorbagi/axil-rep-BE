@@ -205,6 +205,24 @@ public sealed class EfDoctorStore(AxilDbContext db) : IDoctorStore
             FROM doctor_assignment a JOIN app_user u ON u.id = a.rep_id WHERE a.doctor_id = {doctorId} ORDER BY a.assigned_at DESC, a.id
             """).ToListAsync(ct)).Select(r => new AssignmentEntry(r.Id, r.RepId, r.RepName, r.AssignedAt, r.AssignedBy, r.EndedAt, r.Reason)).ToList();
 
+    public async Task<IReadOnlyList<RepOption>> ListRepsAsync(CancellationToken ct = default) =>
+        await db.Database.SqlQuery<RepOption>($"""
+            SELECT u.id AS "Id", u.full_name AS "FullName" FROM app_user u
+            WHERE u.is_active AND EXISTS (SELECT 1 FROM user_role ur JOIN role r ON r.id = ur.role_id WHERE ur.user_id = u.id AND r.code = 'medical_rep')
+            ORDER BY u.full_name, u.id
+            """).ToListAsync(ct);
+
+    public async Task<IReadOnlyList<PharmacyOption>> SearchPharmaciesAsync(string? search, IReadOnlyList<Guid>? areas, int take, CancellationToken ct = default)
+    {
+        var hasSearch = search is not null; var like = Like(search);
+        var allAreas = areas is null; var list = (areas ?? []).ToArray();
+        return await db.Database.SqlQuery<PharmacyOption>($"""
+            SELECT p.id AS "Id", p.system_code AS "SystemCode", p.name AS "Name", p.area_id AS "AreaId" FROM pharmacy p
+            WHERE p.active AND ({allAreas} OR p.area_id = ANY({list})) AND (NOT {hasSearch} OR p.name ILIKE {like} OR p.system_code ILIKE {like})
+            ORDER BY p.name, p.id LIMIT {take}
+            """).ToListAsync(ct);
+    }
+
     public async Task<RepRef?> GetRepAsync(Guid repId, CancellationToken ct = default)
     {
         var rows = await db.Database.SqlQuery<RepRef>($"""SELECT id AS "Id", full_name AS "FullName", is_active AS "Active" FROM app_user WHERE id = {repId}""").ToListAsync(ct);

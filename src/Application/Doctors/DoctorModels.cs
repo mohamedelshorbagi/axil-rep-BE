@@ -31,6 +31,9 @@ public sealed record RepAreasRequest(IReadOnlyList<Guid>? AreaIds);
 
 public sealed record RepRef(Guid Id, string FullName, bool Active);
 
+public sealed record RepOption(Guid Id, string FullName);
+public sealed record PharmacyOption(Guid Id, string SystemCode, string Name, Guid? AreaId);
+
 public enum AssignOutcome { Changed, Unchanged, RepNotFound, DoctorNotFound }
 
 public interface IDoctorStore
@@ -52,6 +55,11 @@ public interface IDoctorStore
     /// <summary>One transaction: ends the open assignment and opens the new one (repId null only ends it). Assigning the current rep again changes nothing.</summary>
     Task<AssignOutcome> AssignAsync(Guid doctorId, Guid? repId, Guid? by, string? reason, AuditRecord audit, CancellationToken ct = default);
     Task<IReadOnlyList<AssignmentEntry>> HistoryAsync(Guid doctorId, CancellationToken ct = default);
+
+    /// <summary>Active users who can be given doctors (role medical_rep), by name.</summary>
+    Task<IReadOnlyList<RepOption>> ListRepsAsync(CancellationToken ct = default);
+    /// <summary>Active pharmacies matching the search by name or code (areas null = every area), at most <paramref name="take"/>.</summary>
+    Task<IReadOnlyList<PharmacyOption>> SearchPharmaciesAsync(string? search, IReadOnlyList<Guid>? areas, int take, CancellationToken ct = default);
 
     Task<RepRef?> GetRepAsync(Guid repId, CancellationToken ct = default);
     Task<IReadOnlyList<Guid>> RepAreasAsync(Guid repId, CancellationToken ct = default);

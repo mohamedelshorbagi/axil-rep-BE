@@ -41,6 +41,9 @@ public static class DoctorEndpoints
         read.MapGet("/{id:guid}/pharmacies", async (Guid id, DoctorService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.PharmaciesAsync(id, Caller(me), ct)));
 
         var write = g.MapGroup("").RequireAuthorization($"perm:{Manage}");
+        // drop-downs for the manager's forms; registered before "/{id}" so the path is not read as an id
+        write.MapGet("/lookups/reps", async (DoctorService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.RepsAsync(Caller(me), ct)));
+        write.MapGet("/lookups/pharmacies", async (string? search, DoctorService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.PharmacyLookupAsync(search, Caller(me), ct)));
         write.MapPost("", async (DoctorInput r, DoctorService svc, ClaimsPrincipal me, HttpContext h, CancellationToken ct) =>
         {
             var res = await svc.CreateAsync(r, Caller(me), Ip(h), ct);

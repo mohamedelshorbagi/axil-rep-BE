@@ -58,7 +58,8 @@ None.
 | AXILR-69 | Delivery and check-in service | S4.3 | Backlog |
 | AXILR-72 | Inventory service | S5.1 | Backlog |
 | AXILR-74 | Fulfilment API: prepare, short-pick, dispatch, sample issue | S5.2 | Backlog |
-| AXILR-77 | Doctors and territories API | S6.1 | In Review |
+| AXILR-77 | Doctors and territories API | S6.1 | Done |
+| AXILR-163 | Doctors lookups: reps to assign, pharmacies to link (role medical_rep assumed) | S6.1 | In Review |
 | AXILR-79 | Weekly plan | S6.2 | Backlog |
 | AXILR-81 | Visit service | S7.1 | Backlog |
 | AXILR-84 | Sample balances and deck library | S7.2 | Backlog |
