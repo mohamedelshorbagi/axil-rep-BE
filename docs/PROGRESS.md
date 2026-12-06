@@ -59,8 +59,8 @@ None.
 | AXILR-72 | Inventory service | S5.1 | Backlog |
 | AXILR-74 | Fulfilment API: prepare, short-pick, dispatch, sample issue | S5.2 | Backlog |
 | AXILR-77 | Doctors and territories API | S6.1 | Done |
-| AXILR-163 | Doctors lookups: reps to assign, pharmacies to link (role medical_rep assumed) | S6.1 | In Review |
-| AXILR-79 | Weekly plan | S6.2 | Backlog |
+| AXILR-163 | Doctors lookups: reps to assign, pharmacies to link (role medical_rep assumed) | S6.1 | Done |
+| AXILR-79 | Weekly plan | S6.2 | Done except plan-vs-actual and unplanned visits (they wait for the visit schema, AXILR-110) |
 | AXILR-81 | Visit service | S7.1 | Backlog |
 | AXILR-84 | Sample balances and deck library | S7.2 | Backlog |
 | AXILR-86 | Marketing activities, cost and ROI | S8.1 | Backlog |
@@ -120,3 +120,10 @@ Foundation first, after the scaffold/stack approval and `dev` exist: the tasks o
 - Assignment, unassignment, pharmacy links and territory changes write an audit record in the same transaction; repeating a change writes nothing. Two people moving the same doctor take turns (row lock), tested against PostgreSQL.
 - Doctors are entered one by one (no bulk import). Change suggestions and approval are a separate task (G5/G8).
 - Not done here: DB permission seeds for `doctors.view` and `doctors.manage`.
+
+## AXILR-79 notes
+- Permissions assumed: `plans.edit` (a rep plans their own weeks) and `plans.review` (a manager decides plans of reps whose territory is in their scope; global sees all). They are not seeded yet (DB follow-up with the other pending permission codes). Module `weekly_plans`.
+- Rep: `GET /plans/mine/options`, `GET|PUT /plans/mine/{weekStart}`, `POST /plans/mine/{weekStart}/submit`. Manager: `GET /plans`, `GET /plans/{id}`, `GET /plans/{id}/options`, `POST /plans/{id}/approve` (optional full new content = approve with changes) and `POST /plans/{id}/reject {reason}`. A rep can also read their own plan by id.
+- Rules: a plan starts on the company's first day of the week (setting `planning.week_start_day`, ISO 1-7, default 7 = Sunday, as in the prototype); days inside the week; visits only on field days; only the rep's assigned doctors and linked pharmacies; a doctor or pharmacy once a day; a visit outside the doctor's weekdays or time window is flagged and needs a reason; at least one visit to send; submitted and approved plans cannot be edited by the rep; a rejected plan goes back to draft when the rep saves it; a manager cannot decide their own plan. Reject reason minimum = `validation.rejection_reason_min_chars` (default 10), maximum 500.
+- Approval with changes records what changed (added, removed, moved, day types) as an `edited` event, and the rep is notified (`plan.approved`, `plan.approved_changes`, `plan.rejected`); a failing notification never undoes the decision.
+- Not done: plan-vs-actual and unplanned visits (need the visit tables, AXILR-110/81); road distance and automatic route options (G6, AXILR-137); manager copy-week.
