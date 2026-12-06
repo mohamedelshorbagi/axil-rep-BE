@@ -156,6 +156,7 @@ public sealed class AxilDbContext(DbContextOptions<AxilDbContext> options) : DbC
             e.Property(x => x.PointsValue).HasColumnName("points_value");
             e.Property(x => x.NetTotal).HasColumnName("net_total");
             e.Property(x => x.CancelReason).HasColumnName("cancel_reason");
+            e.Property(x => x.RejectReason).HasColumnName("reject_reason");
             e.Property(x => x.CreatedAt).HasColumnName("created_at").ValueGeneratedOnAdd().HasDefaultValueSql("now()");
         });
 

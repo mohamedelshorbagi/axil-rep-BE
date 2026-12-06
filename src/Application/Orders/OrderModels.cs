@@ -104,6 +104,31 @@ public interface IOrderEvents
 
 public sealed record CancelOrderRequest(string? Reason);
 
+// ---------- order desk (tele sales) ----------
+
+public sealed record DeskQuery(string? Status, Guid? PharmacyId, Guid? AreaId, long? OrderNo, IReadOnlyList<Guid>? Areas, int Skip, int Take);
+
+public sealed record DeskOrderSummary(
+    Guid Id, long OrderNo, string Status, string PaymentMethod, decimal Net, DateTimeOffset CreatedAt, Guid? ParentOrderId, bool PlacedByRep,
+    int LineCount, Guid PharmacyId, string PharmacyName, Guid? AreaId);
+
+public sealed record DeskOrderPage(IReadOnlyList<DeskOrderSummary> Items, int Total);
+
+public sealed record DeskTimelineEntry(string? FromStatus, string ToStatus, DateTimeOffset At, Guid? ChangedBy, string? Reason);
+
+public sealed record DeskOrder(Order Order, string PharmacyName, Guid? AreaId, IReadOnlyList<DeskTimelineEntry> Timeline);
+
+public sealed record DeskCaller(Guid UserId, IReadOnlyList<string> Scopes);
+
+public sealed record QuantityEdit(Guid ProductId, int Qty);
+
+public sealed record EditQuantitiesRequest(IReadOnlyList<QuantityEdit>? Lines, string? Reason);
+
+public sealed record DeskReasonRequest(string? Reason);
+
+/// <summary>The money columns of an order after its quantities changed.</summary>
+public sealed record OrderTotals(decimal Gross, decimal ProductDiscount, decimal CashDiscount, decimal Net);
+
 public sealed record SavedCartLine(Guid ProductId, int Qty);
 
 public sealed record SavedCart(Guid Id, Guid PharmacyId, string Name, IReadOnlyList<SavedCartLine> Lines, DateTimeOffset UpdatedAt);
@@ -128,7 +153,12 @@ public interface IOrderStore
     Task<(IReadOnlyList<OrderSummary> Items, int Total)> ListOrdersAsync(Guid pharmacyId, string? status, int skip, int take, CancellationToken ct = default);
     Task<IReadOnlyList<TimelineRow>> GetTimelineAsync(Guid orderId, CancellationToken ct = default);
     /// <summary>Moves the order from one status to the next and writes the history row in one transaction. False when the order is no longer in the status it was read in (someone else moved it first).</summary>
-    Task<bool> TransitionAsync(Guid orderId, string from, string to, Guid? changedBy, string? reason, CancellationToken ct = default);
+    /// <param name="fillAccepted">Accepting an order: every line without an accepted quantity gets its requested quantity.</param>
+    Task<bool> TransitionAsync(Guid orderId, string from, string to, Guid? changedBy, string? reason, CancellationToken ct = default, bool fillAccepted = false);
+    /// <summary>The desk's view across pharmacies. <see cref="DeskQuery.Areas"/> null means every area.</summary>
+    Task<(IReadOnlyList<DeskOrderSummary> Items, int Total)> ListDeskAsync(DeskQuery query, CancellationToken ct = default);
+    /// <summary>Saves the accepted quantities and the new totals of an order that is still in <paramref name="expectedStatus"/>. False when it moved meanwhile.</summary>
+    Task<bool> SaveQuantitiesAsync(Guid orderId, string expectedStatus, IReadOnlyDictionary<Guid, int> accepted, OrderTotals totals, CancellationToken ct = default);
     /// <summary>The account and language the pharmacy is told in.</summary>
     Task<(Guid? UserId, string Locale)?> GetPharmacyRecipientAsync(Guid pharmacyId, CancellationToken ct = default);
     /// <summary>The pre-order parts split from this order.</summary>
@@ -159,6 +189,8 @@ public sealed record ReservationLine(Guid ProductId, int Qty);
 public interface IStockReservation
 {
     Task ReserveAsync(Guid orderId, IReadOnlyList<ReservationLine> lines, CancellationToken ct = default);
+    /// <summary>The desk lowered the accepted quantities: hold only what is now accepted.</summary>
+    Task ResizeAsync(Guid orderId, IReadOnlyList<ReservationLine> lines, CancellationToken ct = default);
     /// <summary>Gives the held stock back (cancelled or rejected order). Safe to call more than once.</summary>
     Task ReleaseAsync(Guid orderId, CancellationToken ct = default);
 }
@@ -166,5 +198,6 @@ public interface IStockReservation
 public sealed class NoStockReservation : IStockReservation
 {
     public Task ReleaseAsync(Guid orderId, CancellationToken ct = default) => Task.CompletedTask;
+    public Task ResizeAsync(Guid orderId, IReadOnlyList<ReservationLine> lines, CancellationToken ct = default) => Task.CompletedTask;
     public Task ReserveAsync(Guid orderId, IReadOnlyList<ReservationLine> lines, CancellationToken ct = default) => Task.CompletedTask;
 }

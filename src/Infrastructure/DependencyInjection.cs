@@ -102,6 +102,7 @@ public static class DependencyInjection
         services.AddSingleton<IStockReservation, NoStockReservation>();
         services.AddScoped<IOrderEvents, NotificationOrderEvents>();
         services.AddScoped<OrderService>();
+        services.AddScoped<OrderDeskService>();
         return services;
     }
 }

@@ -155,8 +155,7 @@ public sealed class OrderService(
         return pharmacy.Active || !requireActive ? AdminResult<PharmacyRef>.Ok(pharmacy) : AdminResult<PharmacyRef>.Fail(AdminError.Invalid, "This pharmacy is not active");
     }
 
-    private static bool InScope(PharmacyRef p, OrderCaller who) =>
-        who.Scopes.Contains(ScopeAccess.Global) || (p.AreaId is { } a && ScopeAccess.CanAccess(who.Scopes, "area", a));
+    private static bool InScope(PharmacyRef p, OrderCaller who) => OrderDeskService.InScope(p.AreaId, who.Scopes);
 
     /// <summary>Own pharmacy, or staff with the permission and the scope. Not-found style answers are used so ids of other pharmacies are not revealed.</summary>
     private async Task<AdminResult<PharmacyRef>> CanAccessPharmacyAsync(Guid pharmacyId, OrderCaller who, CancellationToken ct)

@@ -75,15 +75,56 @@ public sealed class EfOrderStore(AxilDbContext db) : IOrderStore
         await db.OrderStatusHistory.AsNoTracking().Where(h => h.OrderId == orderId).OrderBy(h => h.CreatedAt).ThenBy(h => h.FromStatus == null ? 0 : 1)
             .Select(h => new TimelineRow(h.FromStatus, h.ToStatus, h.CreatedAt, h.ChangedBy, h.Reason)).ToListAsync(ct);
 
-    public async Task<bool> TransitionAsync(Guid orderId, string from, string to, Guid? changedBy, string? reason, CancellationToken ct = default)
+    public async Task<bool> TransitionAsync(Guid orderId, string from, string to, Guid? changedBy, string? reason, CancellationToken ct = default, bool fillAccepted = false)
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         // the status check is part of the update, so two people moving the same order cannot both win
         var moved = await db.Orders.Where(o => o.Id == orderId && o.Status == from)
-            .ExecuteUpdateAsync(u => u.SetProperty(o => o.Status, to).SetProperty(o => o.CancelReason, o => to == OrderStatus.Cancelled ? reason : o.CancelReason), ct);
+            .ExecuteUpdateAsync(u => u
+                .SetProperty(o => o.Status, to)
+                .SetProperty(o => o.CancelReason, o => to == OrderStatus.Cancelled ? reason : o.CancelReason)
+                .SetProperty(o => o.RejectReason, o => to == OrderStatus.Rejected ? reason : o.RejectReason), ct);
         if (moved == 0) return false;
+        if (fillAccepted)
+            await db.OrderLines.Where(l => l.OrderId == orderId && l.QtyAccepted == null).ExecuteUpdateAsync(u => u.SetProperty(l => l.QtyAccepted, l => l.QtyRequested), ct);
         db.OrderStatusHistory.Add(new OrderStatusHistoryRow { Id = Guid.NewGuid(), OrderId = orderId, FromStatus = from, ToStatus = to, ChangedBy = changedBy, Reason = reason });
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return true;
+    }
+
+    public async Task<(IReadOnlyList<DeskOrderSummary> Items, int Total)> ListDeskAsync(DeskQuery q, CancellationToken ct = default)
+    {
+        var allAreas = q.Areas is null;
+        var areas = (q.Areas ?? []).ToList();
+        var query = from o in db.Orders.AsNoTracking()
+                    join p in db.Pharmacies.AsNoTracking() on o.PharmacyId equals p.Id
+                    where (allAreas || (p.AreaId != null && areas.Contains(p.AreaId.Value)))
+                          && (q.Status == null || o.Status == q.Status)
+                          && (q.PharmacyId == null || o.PharmacyId == q.PharmacyId)
+                          && (q.AreaId == null || p.AreaId == q.AreaId)
+                          && (q.OrderNo == null || o.OrderNo == q.OrderNo)
+                    select new { o, p };
+        var total = await query.CountAsync(ct);
+        // the queue to work through is oldest first; every other view shows the newest first
+        var queue = q.Status is OrderStatus.Requested or OrderStatus.Awaiting;
+        var ordered = queue ? query.OrderBy(x => x.o.CreatedAt).ThenBy(x => x.o.OrderNo) : query.OrderByDescending(x => x.o.CreatedAt).ThenByDescending(x => x.o.OrderNo);
+        var items = await ordered.Skip(q.Skip).Take(q.Take)
+            .Select(x => new DeskOrderSummary(x.o.Id, x.o.OrderNo, x.o.Status, x.o.PaymentMethod, x.o.NetTotal, x.o.CreatedAt, x.o.ParentOrderId, x.o.PlacedByRep,
+                db.OrderLines.Count(l => l.OrderId == x.o.Id), x.p.Id, x.p.Name, x.p.AreaId))
+            .ToListAsync(ct);
+        return (items, total);
+    }
+
+    public async Task<bool> SaveQuantitiesAsync(Guid orderId, string expectedStatus, IReadOnlyDictionary<Guid, int> accepted, OrderTotals t, CancellationToken ct = default)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var saved = await db.Orders.Where(o => o.Id == orderId && o.Status == expectedStatus)
+            .ExecuteUpdateAsync(u => u.SetProperty(o => o.GrossTotal, t.Gross).SetProperty(o => o.ProductDiscountTotal, t.ProductDiscount)
+                .SetProperty(o => o.CashDiscountAmount, t.CashDiscount).SetProperty(o => o.NetTotal, t.Net), ct);
+        if (saved == 0) return false;
+        foreach (var (productId, qty) in accepted)
+            await db.OrderLines.Where(l => l.OrderId == orderId && l.ProductId == productId).ExecuteUpdateAsync(u => u.SetProperty(l => l.QtyAccepted, qty), ct);
         await tx.CommitAsync(ct);
         return true;
     }

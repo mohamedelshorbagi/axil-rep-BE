@@ -248,6 +248,7 @@ public sealed class CustomerOrderRow
     public decimal PointsValue { get; set; }
     public decimal NetTotal { get; set; }
     public string? CancelReason { get; set; }
+    public string? RejectReason { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
 }
 

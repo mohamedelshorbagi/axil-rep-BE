@@ -219,4 +219,105 @@ public class EfOrderStoreTests
             Assert.True(allowedByDb == OrderStateMachine.CanMove(from, to), $"{from} -> {to}: database {allowedByDb}, application {OrderStateMachine.CanMove(from, to)}");
         }
     }
+
+    private sealed class NullAudit : AxilRep.Application.Admin.IAuditWriter
+    {
+        public Task WriteAsync(AxilRep.Application.Admin.AuditRecord record, CancellationToken ct = default) => Task.CompletedTask;
+    }
+
+    private static async Task<Guid> StaffAsync()
+    {
+        var id = Guid.NewGuid();
+        await ExecAsync($"INSERT INTO app_user (id, full_name, email) VALUES ('{id}', 'Tele sales', '{id:N}@t.com')");
+        return id;
+    }
+
+    private static OrderDeskService DeskFor(AxilDbContext db) => new(new EfOrderStore(db), new RecordingReservation(), new RecordingEvents(), new NullAudit());
+
+    private static async Task<(Guid Pharmacy, Guid User, Guid Area)> PharmacyInAreaAsync()
+    {
+        var area = Guid.NewGuid();
+        await ExecAsync($"INSERT INTO area (id, code, name_en, name_ar) VALUES ('{area}', 'A{Tag()}', 'Cairo', 'القاهرة')");
+        var (pharmacy, user) = await PharmacyAsync();
+        await ExecAsync($"UPDATE pharmacy SET area_id = '{area}' WHERE id = '{pharmacy}'");
+        return (pharmacy, user, area);
+    }
+
+    [PgFact]
+    public async Task The_desk_edits_quantities_then_accepts_and_the_database_holds_the_new_totals_and_accepted_quantities()
+    {
+        var (pharmacy, user, area) = await PharmacyInAreaAsync();
+        var a = await ProductAsync(200m, 10m); var b = await ProductAsync(100m);
+        await using var db = NewDb();
+        var orders = await ServiceWithAsync(db);
+        var order = (await orders.PlaceAsync(new PlaceOrderRequest(null, PaymentMethod.Cash, [new(a, 4), new(b, 2)]), new OrderCaller(user, false, []))).Value![0];
+        var staff = await StaffAsync();
+        var agent = new DeskCaller(staff, [$"area:{area}"]);
+        var desk = DeskFor(db);
+
+        var edited = await desk.EditQuantitiesAsync(order.Id, new EditQuantitiesRequest([new(a, 1), new(b, 0)], "short"), agent);
+        Assert.True(edited.Succeeded, edited.Message);
+        Assert.Equal(1m * 180m * 0.98m, edited.Value!.Order.Net);
+        Assert.Equal((200m, 20m, 3.60m, 176.40m), await RowAsync(order.Id));
+        Assert.Equal(1, await ScalarAsync<int>($"SELECT qty_accepted FROM order_line WHERE order_id = '{order.Id}' AND product_id = '{a}'"));
+        Assert.Equal(0, await ScalarAsync<int>($"SELECT qty_accepted FROM order_line WHERE order_id = '{order.Id}' AND product_id = '{b}'"));
+        Assert.Equal(4, await ScalarAsync<int>($"SELECT qty_requested FROM order_line WHERE order_id = '{order.Id}' AND product_id = '{a}'"));
+
+        var accepted = await desk.AcceptAsync(order.Id, agent);
+        Assert.True(accepted.Succeeded, accepted.Message);
+        Assert.Equal("accepted", await ScalarAsync<string>($"SELECT status FROM customer_order WHERE id = '{order.Id}'"));
+        Assert.Equal(1L, await ScalarAsync<long>($"SELECT count(*) FROM order_status_history WHERE order_id = '{order.Id}' AND to_status = 'accepted' AND changed_by = '{staff}'"));
+        Assert.Equal(0L, await ScalarAsync<long>($"SELECT count(*) FROM order_line WHERE order_id = '{order.Id}' AND qty_accepted IS NULL"));
+        _ = pharmacy;
+    }
+
+    private static async Task<(decimal Gross, decimal ProductDiscount, decimal Cash, decimal Net)> RowAsync(Guid id)
+    {
+        await using var c = new NpgsqlConnection(Conn);
+        await c.OpenAsync();
+        await using var r = await new NpgsqlCommand($"SELECT gross_total, product_discount_total, cash_discount_amount, net_total FROM customer_order WHERE id = '{id}'", c).ExecuteReaderAsync();
+        await r.ReadAsync();
+        return (r.GetDecimal(0), r.GetDecimal(1), r.GetDecimal(2), r.GetDecimal(3));
+    }
+
+    [PgFact]
+    public async Task A_rejection_stores_the_reason_in_the_order_and_in_the_history_and_a_non_requested_order_cannot_be_edited()
+    {
+        var (_, user, area) = await PharmacyInAreaAsync();
+        var a = await ProductAsync();
+        await using var db = NewDb();
+        var order = (await (await ServiceWithAsync(db)).PlaceAsync(new PlaceOrderRequest(null, PaymentMethod.Credit, [new(a, 2)]), new OrderCaller(user, false, []))).Value![0];
+        var agent = new DeskCaller(await StaffAsync(), ["global"]);
+        var desk = DeskFor(db);
+
+        var rejected = await desk.RejectAsync(order.Id, new DeskReasonRequest("credit limit reached"), agent);
+        Assert.True(rejected.Succeeded, rejected.Message);
+        Assert.Equal("credit limit reached", await ScalarAsync<string>($"SELECT reject_reason FROM customer_order WHERE id = '{order.Id}'"));
+        Assert.Equal(1L, await ScalarAsync<long>($"SELECT count(*) FROM order_status_history WHERE order_id = '{order.Id}' AND to_status = 'rejected' AND reason = 'credit limit reached'"));
+        Assert.Equal(AxilRep.Application.Admin.AdminError.Conflict, (await desk.EditQuantitiesAsync(order.Id, new EditQuantitiesRequest([new(a, 1)], "x"), agent)).Error);
+        _ = area;
+    }
+
+    [PgFact]
+    public async Task The_desk_list_filters_by_area_status_and_order_number_across_pharmacies()
+    {
+        var (_, user1, area1) = await PharmacyInAreaAsync();
+        var (_, user2, _) = await PharmacyInAreaAsync();
+        var a = await ProductAsync();
+        await using var db = NewDb();
+        var orders = await ServiceWithAsync(db);
+        var o1 = (await orders.PlaceAsync(new PlaceOrderRequest(null, PaymentMethod.Credit, [new(a, 1)]), new OrderCaller(user1, false, []))).Value![0];
+        var o2 = (await orders.PlaceAsync(new PlaceOrderRequest(null, PaymentMethod.Credit, [new(a, 1)]), new OrderCaller(user2, false, []))).Value![0];
+        var desk = DeskFor(db);
+
+        var inArea = (await desk.ListAsync(null, null, null, null, null, null, new DeskCaller(Guid.NewGuid(), [$"area:{area1}"]))).Value!;
+        Assert.Equal([o1.Id], inArea.Items.Select(i => i.Id));
+        var global = new DeskCaller(Guid.NewGuid(), ["global"]);
+        var byNumber = (await desk.ListAsync(null, null, null, o2.OrderNo, null, null, global)).Value!;
+        Assert.Equal([o2.Id], byNumber.Items.Select(i => i.Id));
+        Assert.Equal(1, byNumber.Items[0].LineCount);
+        var queue = (await desk.ListAsync("requested", null, null, null, null, null, global)).Value!;
+        Assert.True(queue.Total >= 2);
+        Assert.True(queue.Items.Select(i => i.CreatedAt).SequenceEqual(queue.Items.Select(i => i.CreatedAt).OrderBy(x => x)));
+    }
 }
