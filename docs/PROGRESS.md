@@ -159,3 +159,9 @@ Foundation first, after the scaffold/stack approval and `dev` exist: the tasks o
 - Not done: notifying the pharmacy when its return is approved/rejected/received (only the replacement order notifies); idempotent submit (no client id in the schema); attaching photos; credit instead of replacement.
 - Failure window: the replacement order is saved before the decision and cancelled if the decision loses; a crash between the two could leave an accepted order without a return (rare, visible in the order desk).
 - Tests: 14 (service, API, real database); full suite 672 pass.
+
+## AXILR-88 — Rep targets, achievement and expenses
+- `GET /targets?from&to[&repId]` (targets.view or targets.manage; a rep sees only their own), `PUT /targets` (set one), `POST /targets/preview` and `/upload` (checked rows; upload saves only when every row is valid; existing rep+metric+period targets are replaced and counted as `replaces` in the preview). Module `targets`.
+- Achievement: `visits` = completed visits in the period; `coverage` = distinct assigned doctors visited / assigned doctors × 100; `value` = net total of orders delivered in the period for pharmacies linked to the rep's doctors (each pharmacy once).
+- `POST /expenses` (expenses.submit, receipt = existing stored_file, one claim per receipt, idempotent on `clientClaimId`), `GET /expenses[/{id}]`, `POST /expenses/{id}/decision` (expenses.approve; reject needs a reason; decided once; no self-approval; managers see reps of their areas).
+- Open: receipt upload awaits file-storage approval; permission codes not yet seeded; period must match an exact start/end pair.
