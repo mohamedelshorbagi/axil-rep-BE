@@ -76,6 +76,7 @@ app.MapInventoryEndpoints();
 app.MapFulfilmentEndpoints();
 app.MapDoctorEndpoints();
 app.MapPlanEndpoints();
+app.MapPharmacySmsEndpoints();
 
 app.Run();
 
