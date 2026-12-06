@@ -129,6 +129,9 @@ public sealed class EfOrderStore(AxilDbContext db) : IOrderStore
         return true;
     }
 
+    public async Task<string?> GetPharmacyPhoneAsync(Guid pharmacyId, CancellationToken ct = default) =>
+        await db.Pharmacies.AsNoTracking().Where(p => p.Id == pharmacyId).Select(p => p.Phone).FirstOrDefaultAsync(ct);
+
     public async Task<(Guid? UserId, string Locale)?> GetPharmacyRecipientAsync(Guid pharmacyId, CancellationToken ct = default)
     {
         var r = await (from p in db.Pharmacies.AsNoTracking()

@@ -161,6 +161,8 @@ public interface IOrderStore
     Task<bool> SaveQuantitiesAsync(Guid orderId, string expectedStatus, IReadOnlyDictionary<Guid, int> accepted, OrderTotals totals, CancellationToken ct = default);
     /// <summary>The account and language the pharmacy is told in.</summary>
     Task<(Guid? UserId, string Locale)?> GetPharmacyRecipientAsync(Guid pharmacyId, CancellationToken ct = default);
+    /// <summary>The phone the pharmacy's SMS goes to, or null when it has none.</summary>
+    Task<string?> GetPharmacyPhoneAsync(Guid pharmacyId, CancellationToken ct = default);
     /// <summary>The pre-order parts split from this order.</summary>
     Task<IReadOnlyList<Order>> GetChildOrdersAsync(Guid parentId, CancellationToken ct = default);
 

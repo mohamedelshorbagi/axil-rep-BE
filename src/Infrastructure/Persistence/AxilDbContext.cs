@@ -34,6 +34,7 @@ public sealed class AxilDbContext(DbContextOptions<AxilDbContext> options) : DbC
     public DbSet<CustomerOrderRow> Orders => Set<CustomerOrderRow>();
     public DbSet<OrderLineRow> OrderLines => Set<OrderLineRow>();
     public DbSet<OrderStatusHistoryRow> OrderStatusHistory => Set<OrderStatusHistoryRow>();
+    public DbSet<SpecialDiscountRequestRow> SpecialDiscountRequests => Set<SpecialDiscountRequestRow>();
     public DbSet<SavedCartRow> SavedCarts => Set<SavedCartRow>();
     public DbSet<SavedCartLineRow> SavedCartLines => Set<SavedCartLineRow>();
 
@@ -155,6 +156,10 @@ public sealed class AxilDbContext(DbContextOptions<AxilDbContext> options) : DbC
             e.Property(x => x.PointsUsed).HasColumnName("points_used");
             e.Property(x => x.PointsValue).HasColumnName("points_value");
             e.Property(x => x.NetTotal).HasColumnName("net_total");
+            e.Property(x => x.SpecialDiscountKind).HasColumnName("special_discount_kind");
+            e.Property(x => x.SpecialDiscountValue).HasColumnName("special_discount_value");
+            e.Property(x => x.SpecialDiscountBy).HasColumnName("special_discount_by");
+            e.Property(x => x.SpecialDiscountAt).HasColumnName("special_discount_at");
             e.Property(x => x.CancelReason).HasColumnName("cancel_reason");
             e.Property(x => x.RejectReason).HasColumnName("reject_reason");
             e.Property(x => x.CreatedAt).HasColumnName("created_at").ValueGeneratedOnAdd().HasDefaultValueSql("now()");
@@ -171,6 +176,22 @@ public sealed class AxilDbContext(DbContextOptions<AxilDbContext> options) : DbC
             e.Property(x => x.UnitPrice).HasColumnName("unit_price");
             e.Property(x => x.ProductDiscountPct).HasColumnName("product_discount_pct");
             e.Property(x => x.UnitNetPrice).HasColumnName("unit_net_price");
+        });
+
+        b.Entity<SpecialDiscountRequestRow>(e =>
+        {
+            e.ToTable("special_discount_request").HasKey(x => x.Id);
+            e.Property(x => x.Id).HasColumnName("id");
+            e.Property(x => x.OrderId).HasColumnName("order_id");
+            e.Property(x => x.RequestedBy).HasColumnName("requested_by");
+            e.Property(x => x.Note).HasColumnName("note");
+            e.Property(x => x.Status).HasColumnName("status");
+            e.Property(x => x.DecidedBy).HasColumnName("decided_by");
+            e.Property(x => x.DecisionKind).HasColumnName("decision_kind");
+            e.Property(x => x.DecisionValue).HasColumnName("decision_value");
+            e.Property(x => x.RejectReason).HasColumnName("reject_reason");
+            e.Property(x => x.DecidedAt).HasColumnName("decided_at");
+            e.Property(x => x.CreatedAt).HasColumnName("created_at").ValueGeneratedOnAdd().HasDefaultValueSql("now()");
         });
 
         b.Entity<OrderStatusHistoryRow>(e =>

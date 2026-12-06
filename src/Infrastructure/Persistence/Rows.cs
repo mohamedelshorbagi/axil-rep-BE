@@ -243,7 +243,11 @@ public sealed class CustomerOrderRow
     public decimal ProductDiscountTotal { get; set; }
     public decimal CashDiscountPct { get; set; }
     public decimal CashDiscountAmount { get; set; }
+    public string? SpecialDiscountKind { get; set; }
+    public decimal? SpecialDiscountValue { get; set; }
     public decimal SpecialDiscountAmount { get; set; }
+    public Guid? SpecialDiscountBy { get; set; }
+    public DateTimeOffset? SpecialDiscountAt { get; set; }
     public int PointsUsed { get; set; }
     public decimal PointsValue { get; set; }
     public decimal NetTotal { get; set; }
@@ -290,4 +294,19 @@ public sealed class SavedCartLineRow
     public Guid CartId { get; set; }
     public Guid ProductId { get; set; }
     public int Qty { get; set; }
+}
+
+public sealed class SpecialDiscountRequestRow
+{
+    public Guid Id { get; set; }
+    public Guid OrderId { get; set; }
+    public Guid? RequestedBy { get; set; }
+    public string? Note { get; set; }
+    public string Status { get; set; } = "pending";
+    public Guid? DecidedBy { get; set; }
+    public string? DecisionKind { get; set; }
+    public decimal? DecisionValue { get; set; }
+    public string? RejectReason { get; set; }
+    public DateTimeOffset? DecidedAt { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
 }

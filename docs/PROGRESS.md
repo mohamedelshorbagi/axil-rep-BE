@@ -51,7 +51,7 @@ None.
 | AXILR-60 | Order placement: server-side pricing, split pre-order, reservation, saved carts, reorder | S3.2 | In Review |
 | AXILR-63 | Order tracking, cancellation rules, status events (issue reports waiting for a DB table, see notes) | S3.3 | In Review |
 | AXILR-65 | Order desk API | S4.1 | In Review |
-| AXILR-67 | Special discount request/decision workflow | S4.2 | Backlog |
+| AXILR-67 | Special discount request/decision workflow | S4.2 | In Review |
 | AXILR-69 | Delivery and check-in service | S4.3 | Backlog |
 | AXILR-72 | Inventory service | S5.1 | Backlog |
 | AXILR-74 | Fulfilment API: prepare, short-pick, dispatch, sample issue | S5.2 | Backlog |
@@ -79,6 +79,15 @@ None.
 - Quantity edit: only while `requested`, only downwards (0 takes a line out, at least one line must stay), reason required. Totals are worked out again from the prices and cash discount the order already holds. Refused when a special discount is set or the points used would exceed the new total. The reservation is resized (hook) and the edit is written to the audit log.
 - Accept: `requested` to `accepted` (the warehouse queue); lines not edited are accepted as requested. Reject: reason required, stored in `reject_reason`. Cancel: same rule as the pharmacy (before acceptance). All three go through the same guarded transition as AXILR-63, release or keep stock, and notify the pharmacy.
 - Needs from other repos (not done here): the permission `orders.desk` (and `orders.place_for_pharmacy`) in the DB seeds, and real stock behind `ResizeAsync` and `ReleaseAsync` (AXILR-72).
+
+## AXILR-67 notes
+- Pharmacy: `GET /orders/{id}/special-discount` (status, whether it can ask, the threshold), `POST /orders/{id}/special-discount` with an optional note (max 500). Only an order in `requested` whose net is above the company threshold (`special_discount_threshold_egp`) can ask; one request per order, ever (a rejected one cannot be asked again). Asking moves the order to `awaiting`.
+- Manager: `GET /special-discounts` (status, skip, take; oldest pending first), `GET /special-discounts/{orderId}`, `POST /special-discounts/{orderId}/approve` (`kind` percent or egp, `value`) and `/reject` (`reason`). Needs permission `orders.special_discount.decide`, the `orders` module and area scope (other areas answer 404).
+- Price: the special discount comes after the product discount and cash discount and before points, so its base is gross less product discount less cash discount. It may not be more than that base, or more than that base less the points already used. Percent amounts are rounded to 2 decimals, half away from zero.
+- Approve or reject returns the order to `requested` (the desk can then accept it); the decision is final and the order must still be `awaiting`, otherwise 409. The desk cannot edit quantities once a special discount is set (AXILR-65 rule).
+- The pharmacy gets an SMS (`special_discount.decided`, in its language); a failed SMS never undoes the decision.
+- Tested: service rules, API, and a real PostgreSQL run against the V008 guard trigger.
+- Needs from other repos (not done here): the permission `orders.special_discount.decide` in the DB seeds (waiting for the user's answer on the permission-seed PR).
 
 ## Next recommended tasks
 Foundation first, after the scaffold/stack approval and `dev` exist: the tasks of story S1.1 for this repo (AXILR-42 Authentication API and role/scope authorization), then the rest in story order. Respect dependencies: a DB schema task precedes its BE task, which precedes its client tasks.

@@ -17,6 +17,7 @@ public static class OrderEndpoints
         u.FindAll(JwtTokenIssuer.ScopeClaim).Select(c => c.Value).ToList());
 
     public const string Desk = "orders.desk";
+    public const string DecideSpecialDiscount = "orders.special_discount.decide";
 
     private static DeskCaller DeskWho(ClaimsPrincipal u) => new(
         Guid.TryParse(u.FindFirstValue("sub"), out var id) ? id : Guid.Empty,
@@ -46,6 +47,11 @@ public static class OrderEndpoints
         g.MapGet("", async (Guid? pharmacyId, string? status, int? skip, int? take, OrderService svc, ClaimsPrincipal me, CancellationToken ct) =>
             Result(await svc.ListAsync(pharmacyId, status, skip, take, Caller(me), ct)));
 
+        // the pharmacy asks for a special discount (a note at most; the amount is the sales manager's decision)
+        g.MapGet("/{id:guid}/special-discount", async (Guid id, SpecialDiscountService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.StatusAsync(id, Caller(me), ct)));
+        g.MapPost("/{id:guid}/special-discount", async (Guid id, AskSpecialDiscountRequest r, SpecialDiscountService svc, ClaimsPrincipal me, CancellationToken ct) =>
+            Result(await svc.AskAsync(id, r, Caller(me), ct)));
+
         g.MapGet("/{id:guid}/timeline", async (Guid id, OrderService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.TimelineAsync(id, Caller(me), ct)));
 
         // allowed only while the order is pre-order, requested or awaiting
@@ -66,6 +72,17 @@ public static class OrderEndpoints
         desk.MapPost("/{id:guid}/accept", async (Guid id, OrderDeskService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.AcceptAsync(id, DeskWho(me), ct)));
         desk.MapPost("/{id:guid}/reject", async (Guid id, DeskReasonRequest r, OrderDeskService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.RejectAsync(id, r, DeskWho(me), ct)));
         desk.MapPost("/{id:guid}/cancel", async (Guid id, DeskReasonRequest r, OrderDeskService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.CancelAsync(id, r, DeskWho(me), ct)));
+
+        // the sales manager decides special discounts (permission orders.special_discount.decide, limited to the caller's areas)
+        var sd = app.MapGroup("/special-discounts").WithTags("Special discounts").RequireAuthorization($"perm:{DecideSpecialDiscount}").RequireModule(Module);
+
+        sd.MapGet("", async (string? status, int? skip, int? take, SpecialDiscountService svc, ClaimsPrincipal me, CancellationToken ct) =>
+            Result(await svc.ListAsync(status, skip, take, DeskWho(me), ct)));
+        sd.MapGet("/{orderId:guid}", async (Guid orderId, SpecialDiscountService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.GetAsync(orderId, DeskWho(me), ct)));
+        sd.MapPost("/{orderId:guid}/approve", async (Guid orderId, DecideSpecialDiscountRequest r, SpecialDiscountService svc, ClaimsPrincipal me, CancellationToken ct) =>
+            Result(await svc.ApproveAsync(orderId, r, DeskWho(me), ct)));
+        sd.MapPost("/{orderId:guid}/reject", async (Guid orderId, DecideSpecialDiscountRequest r, SpecialDiscountService svc, ClaimsPrincipal me, CancellationToken ct) =>
+            Result(await svc.RejectAsync(orderId, r, DeskWho(me), ct)));
 
         var carts = app.MapGroup("/saved-carts").WithTags("Orders").RequireAuthorization().RequireModule(Module);
 
