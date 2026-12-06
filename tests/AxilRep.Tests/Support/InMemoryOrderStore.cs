@@ -3,7 +3,7 @@ using AxilRep.Application.Orders;
 
 namespace AxilRep.Tests.Support;
 
-public sealed class InMemoryOrderStore : IOrderStore
+public sealed class InMemoryOrderStore : IOrderStore, ISpecialDiscountStore
 {
     public List<PharmacyRef> Pharmacies { get; } = [];
     public Dictionary<Guid, Guid> PharmacyByUser { get; } = [];
@@ -21,6 +21,12 @@ public sealed class InMemoryOrderStore : IOrderStore
     public Dictionary<Guid, string?> RejectReasons { get; } = [];
     /// <summary>Simulates someone moving the order between the desk's read and its quantity save.</summary>
     public bool LoseNextSave { get; set; }
+    public string? PharmacyPhone { get; set; }
+    public Dictionary<Guid, decimal> SpecialAmounts { get; } = [];
+    public Dictionary<Guid, SdRow> Requests { get; } = [];
+    public sealed record SdRow(Guid Id, string Status, string? Note, DateTimeOffset At, string? Kind, decimal? Value, string? RejectReason, DateTimeOffset? DecidedAt, Guid? DecidedBy, Guid RequestedBy);
+    /// <summary>Simulates the order moving between the manager's read and the decision.</summary>
+    public bool LoseNextDecision { get; set; }
 
     public Task<PharmacyRef?> GetPharmacyAsync(Guid id, CancellationToken ct = default) => Task.FromResult(Pharmacies.FirstOrDefault(p => p.Id == id));
     public Task<PharmacyRef?> GetPharmacyForUserAsync(Guid userId, CancellationToken ct = default) =>
@@ -49,7 +55,7 @@ public sealed class InMemoryOrderStore : IOrderStore
         var t = Totals.TryGetValue(o.Id, out var x) ? x : new OrderTotals(o.Price.Gross, o.Price.ProductDiscount, o.Price.CashDiscount, o.Price.Net);
         Accepted.TryGetValue(o.Id, out var acc);
         return new Order(o.Id, Placed.IndexOf(o) + 1, o.PharmacyId, o.Status, o.PaymentMethod, o.Note, o.ParentOrderId, o.PlacedByRep,
-            t.Gross, t.ProductDiscount, o.Price.CashDiscountPct, t.CashDiscount, 0m, o.Price.PointsUsed, o.Price.PointsValue, t.Net, Created[o.Id],
+            t.Gross, t.ProductDiscount, o.Price.CashDiscountPct, t.CashDiscount, SpecialAmounts.TryGetValue(o.Id, out var sa) ? sa : 0m, o.Price.PointsUsed, o.Price.PointsValue, t.Net, Created[o.Id],
             o.Price.Lines.Select(l => new OrderLineView(l.ProductId, l.Code, l.NameEn, l.NameAr, l.Qty, acc is not null && acc.TryGetValue(l.ProductId, out var q) ? q : null, l.UnitPrice, l.ProductDiscountPct, l.UnitNetPrice)).ToList());
     }
 
@@ -102,6 +108,56 @@ public sealed class InMemoryOrderStore : IOrderStore
             foreach (var l in lines) have.TryAdd(l.ProductId, l.Qty);
         }
         History.Add((orderId, new TimelineRow(from, to, DateTimeOffset.UtcNow.AddMinutes(5), changedBy, reason)));
+        return Task.FromResult(true);
+    }
+
+    public Task<string?> GetPharmacyPhoneAsync(Guid pharmacyId, CancellationToken ct = default) => Task.FromResult(PharmacyPhone);
+
+    // ---------- special discount ----------
+
+    private SpecialDiscountRequest ToRequest(Guid orderId, SdRow r) =>
+        new(r.Id, orderId, r.Status, r.Note, r.At, r.Kind, r.Value, r.Status == SpecialDiscountStatus.Approved ? SpecialAmounts.GetValueOrDefault(orderId) : null, r.RejectReason, r.DecidedAt);
+
+    Task<SpecialDiscountRequest?> ISpecialDiscountStore.GetAsync(Guid orderId, CancellationToken ct) =>
+        Task.FromResult(Requests.TryGetValue(orderId, out var r) ? ToRequest(orderId, r) : null);
+
+    Task<(IReadOnlyList<SpecialDiscountQueueItem> Items, int Total)> ISpecialDiscountStore.ListAsync(string? status, IReadOnlyList<Guid>? areas, int skip, int take, CancellationToken ct)
+    {
+        var rows = Requests.Select(kv => (Id: kv.Key, R: kv.Value, O: Placed.First(o => o.Id == kv.Key), P: Pharmacies.First(p => p.Id == Placed.First(o => o.Id == kv.Key).PharmacyId)))
+            .Where(x => (areas is null || (x.P.AreaId is { } a && areas.Contains(a))) && (status is null || x.R.Status == status)
+                        && (x.R.Status != SpecialDiscountStatus.Pending || x.O.Status == OrderStatus.Awaiting))
+            .OrderBy(x => x.R.Status == SpecialDiscountStatus.Pending ? 0 : 1).ThenBy(x => x.R.At).ToList();
+        IReadOnlyList<SpecialDiscountQueueItem> page = rows.Skip(skip).Take(take)
+            .Select(x => new SpecialDiscountQueueItem(x.Id, Placed.IndexOf(x.O) + 1, x.O.Status, x.R.Status, x.P.Name, x.P.AreaId, Totals.TryGetValue(x.Id, out var t) ? t.Net : x.O.Price.Net, x.R.Note, x.R.At)).ToList();
+        return Task.FromResult((page, rows.Count));
+    }
+
+    Task<AskOutcome> ISpecialDiscountStore.CreateAsync(Guid orderId, Guid requestedBy, string? note, CancellationToken ct)
+    {
+        var i = Placed.FindIndex(o => o.Id == orderId);
+        if (i < 0 || Placed[i].Status != OrderStatus.Requested) return Task.FromResult(AskOutcome.OrderMoved);
+        if (Requests.ContainsKey(orderId)) return Task.FromResult(AskOutcome.AlreadyAsked);
+        Placed[i] = Placed[i] with { Status = OrderStatus.Awaiting };
+        Requests[orderId] = new SdRow(Guid.NewGuid(), SpecialDiscountStatus.Pending, note, DateTimeOffset.UtcNow, null, null, null, null, null, requestedBy);
+        History.Add((orderId, new TimelineRow(OrderStatus.Requested, OrderStatus.Awaiting, DateTimeOffset.UtcNow.AddMinutes(1), requestedBy, "Special discount requested")));
+        return Task.FromResult(AskOutcome.Created);
+    }
+
+    Task<bool> ISpecialDiscountStore.DecideAsync(SpecialDiscountDecision d, CancellationToken ct)
+    {
+        var i = Placed.FindIndex(o => o.Id == d.OrderId);
+        if (LoseNextDecision) { LoseNextDecision = false; Placed[i] = Placed[i] with { Status = OrderStatus.Cancelled }; return Task.FromResult(false); }
+        if (i < 0 || !Requests.TryGetValue(d.OrderId, out var r) || r.Status != SpecialDiscountStatus.Pending || Placed[i].Status != OrderStatus.Awaiting) return Task.FromResult(false);
+        Requests[d.OrderId] = r with
+        {
+            Status = d.Approved ? SpecialDiscountStatus.Approved : SpecialDiscountStatus.Rejected, Kind = d.Kind, Value = d.Value, RejectReason = d.RejectReason,
+            DecidedAt = DateTimeOffset.UtcNow, DecidedBy = d.DecidedBy
+        };
+        SpecialAmounts[d.OrderId] = d.Amount;
+        var t = Totals.TryGetValue(d.OrderId, out var x) ? x : new OrderTotals(Placed[i].Price.Gross, Placed[i].Price.ProductDiscount, Placed[i].Price.CashDiscount, Placed[i].Price.Net);
+        Totals[d.OrderId] = t with { Net = d.NewNet };
+        Placed[i] = Placed[i] with { Status = OrderStatus.Requested };
+        History.Add((d.OrderId, new TimelineRow(OrderStatus.Awaiting, OrderStatus.Requested, DateTimeOffset.UtcNow.AddMinutes(2), d.DecidedBy, d.Approved ? "Special discount approved" : $"Special discount rejected: {d.RejectReason}")));
         return Task.FromResult(true);
     }
 
@@ -163,6 +219,18 @@ public sealed class RecordingEvents : IOrderEvents
     {
         if (Fail) throw new InvalidOperationException("push is down");
         Published.Add(e);
+        return Task.CompletedTask;
+    }
+}
+
+public sealed class RecordingSpecialDiscountEvents : ISpecialDiscountEvents
+{
+    public List<(Order Order, bool Approved)> Decided { get; } = [];
+    public bool Fail { get; set; }
+    public Task DecidedAsync(Order order, bool approved, CancellationToken ct = default)
+    {
+        if (Fail) throw new InvalidOperationException("sms gateway down");
+        Decided.Add((order, approved));
         return Task.CompletedTask;
     }
 }

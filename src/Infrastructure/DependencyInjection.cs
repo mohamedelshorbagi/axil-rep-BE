@@ -103,6 +103,9 @@ public static class DependencyInjection
         services.AddScoped<IOrderEvents, NotificationOrderEvents>();
         services.AddScoped<OrderService>();
         services.AddScoped<OrderDeskService>();
+        services.AddScoped<ISpecialDiscountStore, EfSpecialDiscountStore>();
+        services.AddScoped<ISpecialDiscountEvents, NotificationSpecialDiscountEvents>();
+        services.AddScoped<SpecialDiscountService>();
         return services;
     }
 }

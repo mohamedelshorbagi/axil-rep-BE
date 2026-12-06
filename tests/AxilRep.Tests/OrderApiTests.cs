@@ -21,6 +21,7 @@ public class OrderApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
     private HttpClient Client() => _client ??= factory.WithWebHostBuilder(b => b.ConfigureServices(s =>
     {
         s.RemoveAll<IOrderStore>(); s.AddSingleton<IOrderStore>(_store);
+        s.RemoveAll<ISpecialDiscountStore>(); s.AddSingleton<ISpecialDiscountStore>(_store);
         s.RemoveAll<ICompanyConfigStore>(); s.AddSingleton<ICompanyConfigStore>(_config);
     })).CreateClient();
 
@@ -260,5 +261,54 @@ public class OrderApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
         _config.Modules.Clear();
         _config.Modules.Add(new ModuleInfo("orders", "Orders", "الطلبات", false, 1));
         Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Get, "/desk/orders", desk)).StatusCode);
+    }
+
+    // ---------- special discount ----------
+
+    private async Task<string> ManagerAsync(params string[] permissions)
+    {
+        var email = $"{Guid.NewGuid():N}@t.com";
+        factory.AddUser(email, "Passw0rd!x", permissions, ["global"]);
+        var login = await Client().PostAsJsonAsync("/auth/login", new { identifier = email, password = "Passw0rd!x" });
+        return (await login.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("accessToken").GetString()!;
+    }
+
+    [Fact]
+    public async Task A_special_discount_is_asked_and_decided_over_http()
+    {
+        var pharmacy = await SignInAsync(true);
+        var manager = await ManagerAsync("orders.special_discount.decide");
+        var id = (await (await Send(HttpMethod.Post, "/orders", pharmacy, Cart(qty: 40))).Content.ReadFromJsonAsync<JsonElement>())[0].GetProperty("id").GetGuid();
+
+        var status = await (await Send(HttpMethod.Get, $"/orders/{id}/special-discount", pharmacy)).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(JsonValueKind.True, status.GetProperty("canAsk").ValueKind);
+
+        var ask = await Send(HttpMethod.Post, $"/orders/{id}/special-discount", pharmacy, new { note = "regular customer" });
+        Assert.Equal(HttpStatusCode.OK, ask.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, $"/orders/{id}/special-discount", pharmacy, new { })).StatusCode);
+
+        var queue = await (await Send(HttpMethod.Get, "/special-discounts?status=pending", manager)).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Contains(queue.GetProperty("items").EnumerateArray(), i => i.GetProperty("orderId").GetGuid() == id);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Post, $"/special-discounts/{id}/approve", manager, new { kind = "percent", value = 150 })).StatusCode);
+        var approve = await Send(HttpMethod.Post, $"/special-discounts/{id}/approve", manager, new { kind = "percent", value = 10 });
+        Assert.Equal(HttpStatusCode.OK, approve.StatusCode);
+        var body = await approve.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("requested", body.GetProperty("order").GetProperty("status").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, $"/special-discounts/{id}/reject", manager, new { reason = "late" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Special_discount_endpoints_need_the_right_account()
+    {
+        var pharmacy = await SignInAsync(true);
+        var desk = await ManagerAsync("orders.desk");
+        var id = Guid.NewGuid();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Send(HttpMethod.Get, "/special-discounts", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Send(HttpMethod.Post, $"/orders/{id}/special-discount", null, new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Get, "/special-discounts", pharmacy)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Get, "/special-discounts", desk)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Post, $"/special-discounts/{id}/approve", pharmacy, new { kind = "egp", value = 1 })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Get, $"/orders/{id}/special-discount", pharmacy)).StatusCode);
     }
 }

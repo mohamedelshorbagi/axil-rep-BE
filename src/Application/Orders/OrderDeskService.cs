@@ -18,7 +18,7 @@ public sealed class OrderDeskService(IOrderStore store, IStockReservation reserv
     private static readonly AdminResult<DeskOrder> NotFound = AdminResult<DeskOrder>.Fail(AdminError.NotFound, "Order not found");
 
     /// <summary>Areas the caller may see: null for every area, otherwise the listed ones (possibly none).</summary>
-    private static IReadOnlyList<Guid>? AreasOf(DeskCaller who)
+    public static IReadOnlyList<Guid>? AreasOf(DeskCaller who)
     {
         if (who.Scopes.Contains(ScopeAccess.Global)) return null;
         return who.Scopes.Select(s => s.Split(':', 2)).Where(p => p.Length == 2 && p[0] == "area" && Guid.TryParse(p[1], out _)).Select(p => Guid.Parse(p[1])).Distinct().ToList();
