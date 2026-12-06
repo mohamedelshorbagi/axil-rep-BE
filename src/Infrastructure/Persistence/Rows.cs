@@ -227,3 +227,64 @@ public sealed class PharmacyDocumentRow
     public string StorageRef { get; set; } = "";
     public string? FileName { get; set; }
 }
+
+public sealed class CustomerOrderRow
+{
+    public Guid Id { get; set; }
+    public long OrderNo { get; set; }
+    public Guid PharmacyId { get; set; }
+    public Guid? PlacedBy { get; set; }
+    public bool PlacedByRep { get; set; }
+    public Guid? ParentOrderId { get; set; }
+    public string Status { get; set; } = "requested";
+    public string PaymentMethod { get; set; } = "cash";
+    public string? Note { get; set; }
+    public decimal GrossTotal { get; set; }
+    public decimal ProductDiscountTotal { get; set; }
+    public decimal CashDiscountPct { get; set; }
+    public decimal CashDiscountAmount { get; set; }
+    public decimal SpecialDiscountAmount { get; set; }
+    public int PointsUsed { get; set; }
+    public decimal PointsValue { get; set; }
+    public decimal NetTotal { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
+public sealed class OrderLineRow
+{
+    public Guid Id { get; set; }
+    public Guid OrderId { get; set; }
+    public Guid ProductId { get; set; }
+    public int QtyRequested { get; set; }
+    public int? QtyAccepted { get; set; }
+    public decimal UnitPrice { get; set; }
+    public decimal ProductDiscountPct { get; set; }
+    public decimal UnitNetPrice { get; set; }
+}
+
+public sealed class OrderStatusHistoryRow
+{
+    public Guid Id { get; set; }
+    public Guid OrderId { get; set; }
+    public string? FromStatus { get; set; }
+    public string ToStatus { get; set; } = "";
+    public Guid? ChangedBy { get; set; }
+    public string? Reason { get; set; }
+}
+
+public sealed class SavedCartRow
+{
+    public Guid Id { get; set; }
+    public Guid PharmacyId { get; set; }
+    public string Name { get; set; } = "";
+    public Guid? CreatedBy { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
+public sealed class SavedCartLineRow
+{
+    public Guid Id { get; set; }
+    public Guid CartId { get; set; }
+    public Guid ProductId { get; set; }
+    public int Qty { get; set; }
+}

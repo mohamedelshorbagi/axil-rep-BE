@@ -34,7 +34,7 @@ public sealed record AuditQuery(
 
 public sealed record AuditPage(IReadOnlyList<AuditEntry> Items, int Total);
 
-public enum AdminError { NotFound, Conflict, Invalid }
+public enum AdminError { NotFound, Conflict, Invalid, Forbidden }
 
 public sealed record AdminResult<T>(T? Value, AdminError? Error, string? Message)
 {

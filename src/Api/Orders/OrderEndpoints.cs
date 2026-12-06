@@ -1,0 +1,59 @@
+using System.Security.Claims;
+using AxilRep.Api.Admin;
+using AxilRep.Api.Auth;
+using AxilRep.Application.Admin;
+using AxilRep.Application.Orders;
+
+namespace AxilRep.Api.Orders;
+
+public static class OrderEndpoints
+{
+    private const string Module = "orders";
+    public const string PlaceForPharmacy = "orders.place_for_pharmacy";
+
+    private static OrderCaller Caller(ClaimsPrincipal u) => new(
+        Guid.TryParse(u.FindFirstValue("sub"), out var id) ? id : Guid.Empty,
+        u.HasClaim("permission", PlaceForPharmacy),
+        u.FindAll(JwtTokenIssuer.ScopeClaim).Select(c => c.Value).ToList());
+
+    private static IResult Fail(AdminError e, string message) => e switch
+    {
+        AdminError.NotFound => Results.NotFound(new { error = message }),
+        AdminError.Conflict => Results.Conflict(new { error = message }),
+        AdminError.Forbidden => Results.Json(new { error = message }, statusCode: StatusCodes.Status403Forbidden),
+        _ => Results.BadRequest(new { error = message })
+    };
+
+    private static IResult Result<T>(AdminResult<T> r) => r.Succeeded ? Results.Ok(r.Value) : Fail(r.Error!.Value, r.Message!);
+
+    public static void MapOrderEndpoints(this WebApplication app)
+    {
+        var g = app.MapGroup("/orders").WithTags("Orders").RequireAuthorization().RequireModule(Module);
+
+        // Prices a cart the way placing it would, so the cart screen shows server totals. Nothing is saved.
+        g.MapPost("/quote", async (PlaceOrderRequest r, OrderService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.QuoteAsync(r, Caller(me), ct)));
+
+        // Returns the main order and, when part of the cart was out of stock, the pre-order part as a second order.
+        g.MapPost("", async (PlaceOrderRequest r, OrderService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.PlaceAsync(r, Caller(me), ct)));
+
+        g.MapGet("/{id:guid}", async (Guid id, OrderService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.GetAsync(id, Caller(me), ct)));
+
+        g.MapPost("/{id:guid}/reorder", async (Guid id, OrderService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.ReorderAsync(id, Caller(me), ct)));
+
+        var carts = app.MapGroup("/saved-carts").WithTags("Orders").RequireAuthorization().RequireModule(Module);
+
+        carts.MapGet("", async (Guid? pharmacyId, OrderService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.ListCartsAsync(pharmacyId, Caller(me), ct)));
+        carts.MapGet("/{id:guid}", async (Guid id, OrderService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.GetCartAsync(id, Caller(me), ct)));
+        carts.MapPost("", async (SavedCartInput i, OrderService svc, ClaimsPrincipal me, CancellationToken ct) =>
+        {
+            var r = await svc.CreateCartAsync(i, Caller(me), ct);
+            return r.Succeeded ? Results.Created($"/saved-carts/{r.Value!.Id}", r.Value) : Fail(r.Error!.Value, r.Message!);
+        });
+        carts.MapPut("/{id:guid}", async (Guid id, SavedCartInput i, OrderService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.UpdateCartAsync(id, i, Caller(me), ct)));
+        carts.MapDelete("/{id:guid}", async (Guid id, OrderService svc, ClaimsPrincipal me, CancellationToken ct) =>
+        {
+            var r = await svc.DeleteCartAsync(id, Caller(me), ct);
+            return r.Succeeded ? Results.NoContent() : Fail(r.Error!.Value, r.Message!);
+        });
+    }
+}

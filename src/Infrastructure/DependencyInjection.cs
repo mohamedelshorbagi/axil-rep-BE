@@ -2,7 +2,9 @@ using AxilRep.Application.Admin;
 using AxilRep.Application.Auth;
 using AxilRep.Application.Config;
 using AxilRep.Application.Catalog;
+using AxilRep.Application.Orders;
 using AxilRep.Application.Registrations;
+using AxilRep.Infrastructure.Orders;
 using AxilRep.Infrastructure.Registrations;
 using AxilRep.Application.MasterData;
 using AxilRep.Application.Notifications;
@@ -94,6 +96,11 @@ public static class DependencyInjection
         services.AddSingleton<IDocumentStorage>(new LocalDocumentStorage(storageRoot));
         services.AddScoped<IRegistrationStore, EfRegistrationStore>();
         services.AddScoped<RegistrationService>();
+        services.AddScoped<IOrderStore, EfOrderStore>();
+        // the points ledger (AXILR-118) and stock reservation (AXILR-72) replace these two when they exist; until then no points can be spent and nothing is reserved
+        services.AddSingleton<IPointsBalance, NoPointsBalance>();
+        services.AddSingleton<IStockReservation, NoStockReservation>();
+        services.AddScoped<OrderService>();
         return services;
     }
 }

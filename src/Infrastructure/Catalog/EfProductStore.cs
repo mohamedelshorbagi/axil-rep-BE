@@ -65,6 +65,6 @@ public sealed class EfProductStore(AxilDbContext db) : IProductStore
         return r;
     }
 
-    private static Product ToProduct(ProductRow r) => new(r.Id, r.Code, r.LineId, r.NameEn, r.NameAr, r.Dose, r.Pack, r.PharmacyPrice, r.PublicPrice,
+    internal static Product ToProduct(ProductRow r) => new(r.Id, r.Code, r.LineId, r.NameEn, r.NameAr, r.Dose, r.Pack, r.PharmacyPrice, r.PublicPrice,
         r.ProductDiscountPct, r.DescriptionEn, r.DescriptionAr, r.UseEn, r.UseAr, r.HowToEn, r.HowToAr, r.StorageEn, r.StorageAr, r.AvailabilityOverride, r.Active);
 }
