@@ -95,4 +95,20 @@ public class InventoryApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
         _config.Modules.Add(new ModuleInfo("warehouse", "Warehouse", "المخزن", false, 1));
         Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Get, "/inventory/stock", token)).StatusCode);
     }
+
+    [Fact]
+    public async Task The_fulfilment_endpoints_need_the_fulfilment_permission_and_the_warehouse_module()
+    {
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Send(HttpMethod.Get, "/fulfilment/orders", null)).StatusCode);
+        var stockOnly = await SignInAsync("inventory.manage");
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Get, "/fulfilment/orders", stockOnly)).StatusCode);
+        var keeper = await SignInAsync("fulfilment.manage");
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Get, "/fulfilment/orders", keeper)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Get, $"/fulfilment/orders/{Guid.NewGuid()}", keeper)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Post, $"/fulfilment/orders/{Guid.NewGuid()}/prepare", keeper)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Get, "/fulfilment/orders?status=requested", keeper)).StatusCode);
+        _config.Modules.Clear();
+        _config.Modules.Add(new ModuleInfo("warehouse", "Warehouse", "المخزن", false, 1));
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Get, "/fulfilment/orders", keeper)).StatusCode);
+    }
 }
