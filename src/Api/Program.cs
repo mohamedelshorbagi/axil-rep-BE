@@ -5,6 +5,7 @@ using AxilRep.Api.Config;
 using AxilRep.Api.Catalog;
 using AxilRep.Api.MasterData;
 using AxilRep.Api.Notifications;
+using AxilRep.Api.SalesAreas;
 using AxilRep.Api.Pricing;
 using AxilRep.Api.Doctors;
 using AxilRep.Api.Plans;
@@ -77,6 +78,7 @@ app.MapFulfilmentEndpoints();
 app.MapDoctorEndpoints();
 app.MapPlanEndpoints();
 app.MapPharmacySmsEndpoints();
+app.MapSalesAreaEndpoints();
 
 app.Run();
 

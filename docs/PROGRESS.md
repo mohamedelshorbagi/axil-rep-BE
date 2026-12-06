@@ -134,3 +134,10 @@ Foundation first, after the scaffold/stack approval and `dev` exist: the tasks o
 - If the switches cannot be read the SMS is still sent (a lost message is worse than an extra one).
 - Offer and points event types (`offer.*`, `points.*`) have no templates yet; they follow when AXILR-92 adds them.
 - Tests: 8 rule cases, service/API tests, real-DB round trip (626 total pass). `EfPlanTests.Submitting_once_then_approving...` is order-flaky on same-timestamp history events (pre-existing, seen once, passed on re-run).
+
+## AXILR-127 notes
+- Endpoints under `/sales` (module orders): `GET /sales/areas`, `POST/PUT /sales/areas[/{id}]` (code unique, EN/AR names, active), `GET /sales/pharmacies` (search, salesAreaId, userId, unassigned, paging), `PUT /sales/pharmacies/{id}/sales-area`, `PUT|DELETE /sales/pharmacies/{id}/{tele_sales|sales_rep}`, `GET /sales/pharmacies/{id}/assignments` (history).
+- Permissions: `sales_areas.manage` (everything) and `sales_areas.view` (own pharmacies only). The codes are not seeded yet (see questions).
+- Scope is applied in the service on every read and write: a manager sees and changes pharmacies whose geographic area is in their scopes (global = all); anyone else sees only pharmacies where they hold an open tele sales or sales rep assignment, and the userId/unassigned filters are ignored for them. A pharmacy outside the caller's scope answers 404.
+- Assigning ends the open row of that role and opens a new one in one transaction with the audit row (`pharmacy.assign` / `pharmacy.unassign` / `pharmacy.sales_area` / `sales_area.create|update`); repeating the same assignment writes nothing. History stays (DB triggers forbid deleting or editing it).
+- Not checked: that the assigned user holds a tele sales / delivery rep role (role codes to be confirmed). Other modules do not yet filter by these assignments (orders desk still scopes by geographic area).
