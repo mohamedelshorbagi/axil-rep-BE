@@ -90,7 +90,7 @@ public sealed class EfPlanStore(AxilDbContext db) : IPlanStore
             """).ToListAsync(ct);
         var events = await db.Database.SqlQuery<EventRow>($"""
             SELECT e.id AS "Id", e.event AS "Event", e.actor_id AS "ActorId", u.full_name AS "ActorName", e.reason AS "Reason", e.details::text AS "Details", e.created_at AS "At"
-            FROM plan_event e LEFT JOIN app_user u ON u.id = e.actor_id WHERE e.plan_id = {id} ORDER BY e.created_at, e.id
+            FROM plan_event e LEFT JOIN app_user u ON u.id = e.actor_id WHERE e.plan_id = {id} ORDER BY e.created_at, CASE e.event WHEN 'edited' THEN 1 WHEN 'approved' THEN 2 WHEN 'rejected' THEN 2 ELSE 0 END, e.id
             """).ToListAsync(ct);
         return new PlanView(p.Id, p.RepId, p.RepName, p.WeekStart, p.Status, p.SubmittedAt, p.DecidedBy, p.DecidedAt, p.RejectReason,
             days.Select(d => new PlanDayView(d.Day, d.DayType, d.Note,
