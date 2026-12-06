@@ -31,6 +31,11 @@ public sealed class AxilDbContext(DbContextOptions<AxilDbContext> options) : DbC
     public DbSet<PharmacyRow> Pharmacies => Set<PharmacyRow>();
     public DbSet<RegistrationRequestRow> RegistrationRequests => Set<RegistrationRequestRow>();
     public DbSet<PharmacyDocumentRow> PharmacyDocuments => Set<PharmacyDocumentRow>();
+    public DbSet<CustomerOrderRow> Orders => Set<CustomerOrderRow>();
+    public DbSet<OrderLineRow> OrderLines => Set<OrderLineRow>();
+    public DbSet<OrderStatusHistoryRow> OrderStatusHistory => Set<OrderStatusHistoryRow>();
+    public DbSet<SavedCartRow> SavedCarts => Set<SavedCartRow>();
+    public DbSet<SavedCartLineRow> SavedCartLines => Set<SavedCartLineRow>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -128,6 +133,72 @@ public sealed class AxilDbContext(DbContextOptions<AxilDbContext> options) : DbC
             e.Property(x => x.AppUserId).HasColumnName("app_user_id");
             e.Property(x => x.AddedBy).HasColumnName("added_by");
             e.Property(x => x.Active).HasColumnName("active");
+        });
+
+        b.Entity<CustomerOrderRow>(e =>
+        {
+            e.ToTable("customer_order").HasKey(x => x.Id);
+            e.Property(x => x.Id).HasColumnName("id");
+            e.Property(x => x.OrderNo).HasColumnName("order_no").ValueGeneratedOnAdd();
+            e.Property(x => x.PharmacyId).HasColumnName("pharmacy_id");
+            e.Property(x => x.PlacedBy).HasColumnName("placed_by");
+            e.Property(x => x.PlacedByRep).HasColumnName("placed_by_rep");
+            e.Property(x => x.ParentOrderId).HasColumnName("parent_order_id");
+            e.Property(x => x.Status).HasColumnName("status");
+            e.Property(x => x.PaymentMethod).HasColumnName("payment_method");
+            e.Property(x => x.Note).HasColumnName("note");
+            e.Property(x => x.GrossTotal).HasColumnName("gross_total");
+            e.Property(x => x.ProductDiscountTotal).HasColumnName("product_discount_total");
+            e.Property(x => x.CashDiscountPct).HasColumnName("cash_discount_pct");
+            e.Property(x => x.CashDiscountAmount).HasColumnName("cash_discount_amount");
+            e.Property(x => x.SpecialDiscountAmount).HasColumnName("special_discount_amount");
+            e.Property(x => x.PointsUsed).HasColumnName("points_used");
+            e.Property(x => x.PointsValue).HasColumnName("points_value");
+            e.Property(x => x.NetTotal).HasColumnName("net_total");
+            e.Property(x => x.CreatedAt).HasColumnName("created_at").ValueGeneratedOnAdd().HasDefaultValueSql("now()");
+        });
+
+        b.Entity<OrderLineRow>(e =>
+        {
+            e.ToTable("order_line").HasKey(x => x.Id);
+            e.Property(x => x.Id).HasColumnName("id");
+            e.Property(x => x.OrderId).HasColumnName("order_id");
+            e.Property(x => x.ProductId).HasColumnName("product_id");
+            e.Property(x => x.QtyRequested).HasColumnName("qty_requested");
+            e.Property(x => x.QtyAccepted).HasColumnName("qty_accepted");
+            e.Property(x => x.UnitPrice).HasColumnName("unit_price");
+            e.Property(x => x.ProductDiscountPct).HasColumnName("product_discount_pct");
+            e.Property(x => x.UnitNetPrice).HasColumnName("unit_net_price");
+        });
+
+        b.Entity<OrderStatusHistoryRow>(e =>
+        {
+            e.ToTable("order_status_history").HasKey(x => x.Id);
+            e.Property(x => x.Id).HasColumnName("id");
+            e.Property(x => x.OrderId).HasColumnName("order_id");
+            e.Property(x => x.FromStatus).HasColumnName("from_status");
+            e.Property(x => x.ToStatus).HasColumnName("to_status");
+            e.Property(x => x.ChangedBy).HasColumnName("changed_by");
+            e.Property(x => x.Reason).HasColumnName("reason");
+        });
+
+        b.Entity<SavedCartRow>(e =>
+        {
+            e.ToTable("saved_cart").HasKey(x => x.Id);
+            e.Property(x => x.Id).HasColumnName("id");
+            e.Property(x => x.PharmacyId).HasColumnName("pharmacy_id");
+            e.Property(x => x.Name).HasColumnName("name");
+            e.Property(x => x.CreatedBy).HasColumnName("created_by");
+            e.Property(x => x.UpdatedAt).HasColumnName("updated_at");
+        });
+
+        b.Entity<SavedCartLineRow>(e =>
+        {
+            e.ToTable("saved_cart_line").HasKey(x => x.Id);
+            e.Property(x => x.Id).HasColumnName("id");
+            e.Property(x => x.CartId).HasColumnName("cart_id");
+            e.Property(x => x.ProductId).HasColumnName("product_id");
+            e.Property(x => x.Qty).HasColumnName("qty");
         });
 
         b.Entity<RegistrationRequestRow>(e =>
