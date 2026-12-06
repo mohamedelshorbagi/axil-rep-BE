@@ -44,3 +44,24 @@ public static class PriceEngine
         return (new PriceBreakdown(priced, gross, gross - subtotal, subtotal, cashPct, cash, pointsToUse, pointsValue, net, net > rules.SpecialDiscountThresholdEgp), null);
     }
 }
+
+/// <summary>Works out the new totals of an existing order when the desk lowers quantities. Uses the prices and the cash discount the order already has; today's rules never change an old order.</summary>
+public static class OrderReprice
+{
+    /// <returns>The new totals, or an error text when the order cannot be re-priced safely.</returns>
+    public static (OrderTotals? Totals, string? Error) Compute(Order order, IReadOnlyDictionary<Guid, int> accepted)
+    {
+        var gross = 0m; var subtotal = 0m;
+        foreach (var l in order.Lines)
+        {
+            var qty = accepted.TryGetValue(l.ProductId, out var q) ? q : (l.QtyAccepted ?? l.QtyRequested);
+            gross += l.UnitPrice * qty;
+            subtotal += l.UnitNetPrice * qty;
+        }
+        if (order.SpecialDiscount > 0) return (null, "A special discount is already set on this order. Ask the sales manager to review it before changing quantities");
+        var cash = PriceEngine.Round(subtotal * order.CashDiscountPct / 100m);
+        var net = subtotal - cash - order.PointsValue;
+        if (net < 0) return (null, "The points used on this order are worth more than the new total. Reject the order or ask the pharmacy to re-order");
+        return (new OrderTotals(gross, gross - subtotal, cash, net), null);
+    }
+}

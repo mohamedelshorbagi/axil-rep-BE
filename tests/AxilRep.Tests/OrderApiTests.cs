@@ -182,4 +182,83 @@ public class OrderApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.Unauthorized, (await Send(HttpMethod.Get, $"/orders/{Guid.NewGuid()}/timeline", null)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await Send(HttpMethod.Post, $"/orders/{Guid.NewGuid()}/cancel", null, new { })).StatusCode);
     }
+
+    // ---------- order desk ----------
+
+    private async Task<(string Desk, string Pharmacy, Guid OrderId)> DeskSetupAsync(params string[] scopes)
+    {
+        var pharmacy = await SignInAsync(true);
+        var email = $"{Guid.NewGuid():N}@t.com";
+        factory.AddUser(email, "Passw0rd!x", ["orders.desk"], scopes.Length == 0 ? ["global"] : scopes);
+        var login = await Client().PostAsJsonAsync("/auth/login", new { identifier = email, password = "Passw0rd!x" });
+        var desk = (await login.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("accessToken").GetString()!;
+        var placed = (await (await Send(HttpMethod.Post, "/orders", pharmacy, Cart(qty: 4))).Content.ReadFromJsonAsync<JsonElement>())[0];
+        return (desk, pharmacy, placed.GetProperty("id").GetGuid());
+    }
+
+    [Fact]
+    public async Task The_desk_needs_the_permission_and_a_pharmacy_account_is_refused()
+    {
+        var (desk, pharmacy, id) = await DeskSetupAsync();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Send(HttpMethod.Get, "/desk/orders", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Get, "/desk/orders", pharmacy)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Post, $"/desk/orders/{id}/accept", pharmacy)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Get, "/desk/orders", desk)).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_desk_lists_edits_and_accepts_an_order_over_http()
+    {
+        var (desk, pharmacy, id) = await DeskSetupAsync();
+        var list = await (await Send(HttpMethod.Get, "/desk/orders?status=requested", desk)).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Contains(list.GetProperty("items").EnumerateArray(), i => i.GetProperty("id").GetGuid() == id);
+        Assert.Equal("Al Amal", list.GetProperty("items")[0].GetProperty("pharmacyName").GetString());
+
+        var edit = await Send(HttpMethod.Put, $"/desk/orders/{id}/quantities", desk, new { reason = "stock is short", lines = new[] { new { productId = Product().Id, qty = 1 } } });
+        Assert.Equal(HttpStatusCode.OK, edit.StatusCode);
+        var edited = (await edit.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("order");
+        Assert.Equal(1, edited.GetProperty("lines")[0].GetProperty("qtyAccepted").GetInt32());
+        Assert.Equal(176.40m, edited.GetProperty("net").GetDecimal());   // 1 x 180 less 2% cash discount
+
+        var accept = await Send(HttpMethod.Post, $"/desk/orders/{id}/accept", desk);
+        Assert.Equal("accepted", (await accept.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("order").GetProperty("status").GetString());
+
+        // the pharmacy sees the accepted status, the staff step and cannot cancel any more
+        var timeline = await (await Send(HttpMethod.Get, $"/orders/{id}/timeline", pharmacy)).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("accepted", timeline[1].GetProperty("toStatus").GetString());
+        Assert.False(timeline[1].GetProperty("byPharmacy").GetBoolean());
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, $"/orders/{id}/cancel", pharmacy, new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, $"/desk/orders/{id}/accept", desk)).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_desk_rejects_with_a_reason_and_bad_requests_get_clear_codes()
+    {
+        var (desk, _, id) = await DeskSetupAsync();
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Post, $"/desk/orders/{id}/reject", desk, new { reason = " " })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Put, $"/desk/orders/{id}/quantities", desk, new { reason = "x", lines = new[] { new { productId = Product().Id, qty = 99 } } })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Get, "/desk/orders?status=nonsense", desk)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Post, $"/desk/orders/{Guid.NewGuid()}/accept", desk)).StatusCode);
+        var rejected = await Send(HttpMethod.Post, $"/desk/orders/{id}/reject", desk, new { reason = "credit limit reached" });
+        Assert.Equal("rejected", (await rejected.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("order").GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task A_desk_user_of_another_area_cannot_see_or_decide_the_order()
+    {
+        var (desk, _, id) = await DeskSetupAsync($"area:{Guid.NewGuid()}");
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Get, $"/desk/orders/{id}", desk)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Post, $"/desk/orders/{id}/accept", desk)).StatusCode);
+        var list = await (await Send(HttpMethod.Get, "/desk/orders", desk)).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(0, list.GetProperty("total").GetInt32());
+    }
+
+    [Fact]
+    public async Task The_desk_is_off_when_the_orders_module_is_off()
+    {
+        var (desk, _, _) = await DeskSetupAsync();
+        _config.Modules.Clear();
+        _config.Modules.Add(new ModuleInfo("orders", "Orders", "الطلبات", false, 1));
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Get, "/desk/orders", desk)).StatusCode);
+    }
 }

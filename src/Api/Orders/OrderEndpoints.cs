@@ -16,6 +16,12 @@ public static class OrderEndpoints
         u.HasClaim("permission", PlaceForPharmacy),
         u.FindAll(JwtTokenIssuer.ScopeClaim).Select(c => c.Value).ToList());
 
+    public const string Desk = "orders.desk";
+
+    private static DeskCaller DeskWho(ClaimsPrincipal u) => new(
+        Guid.TryParse(u.FindFirstValue("sub"), out var id) ? id : Guid.Empty,
+        u.FindAll(JwtTokenIssuer.ScopeClaim).Select(c => c.Value).ToList());
+
     private static IResult Fail(AdminError e, string message) => e switch
     {
         AdminError.NotFound => Results.NotFound(new { error = message }),
@@ -48,6 +54,18 @@ public static class OrderEndpoints
         g.MapGet("/{id:guid}", async (Guid id, OrderService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.GetAsync(id, Caller(me), ct)));
 
         g.MapPost("/{id:guid}/reorder", async (Guid id, OrderService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.ReorderAsync(id, Caller(me), ct)));
+
+        // tele sales: the queue of incoming orders and the decisions on them (permission orders.desk, limited to the caller's areas)
+        var desk = app.MapGroup("/desk/orders").WithTags("Order desk").RequireAuthorization($"perm:{Desk}").RequireModule(Module);
+
+        desk.MapGet("", async (string? status, Guid? pharmacyId, Guid? areaId, long? orderNo, int? skip, int? take, OrderDeskService svc, ClaimsPrincipal me, CancellationToken ct) =>
+            Result(await svc.ListAsync(status, pharmacyId, areaId, orderNo, skip, take, DeskWho(me), ct)));
+        desk.MapGet("/{id:guid}", async (Guid id, OrderDeskService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.GetAsync(id, DeskWho(me), ct)));
+        desk.MapPut("/{id:guid}/quantities", async (Guid id, EditQuantitiesRequest r, OrderDeskService svc, ClaimsPrincipal me, CancellationToken ct) =>
+            Result(await svc.EditQuantitiesAsync(id, r, DeskWho(me), ct)));
+        desk.MapPost("/{id:guid}/accept", async (Guid id, OrderDeskService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.AcceptAsync(id, DeskWho(me), ct)));
+        desk.MapPost("/{id:guid}/reject", async (Guid id, DeskReasonRequest r, OrderDeskService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.RejectAsync(id, r, DeskWho(me), ct)));
+        desk.MapPost("/{id:guid}/cancel", async (Guid id, DeskReasonRequest r, OrderDeskService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.CancelAsync(id, r, DeskWho(me), ct)));
 
         var carts = app.MapGroup("/saved-carts").WithTags("Orders").RequireAuthorization().RequireModule(Module);
 

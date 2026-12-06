@@ -16,6 +16,11 @@ public sealed class InMemoryOrderStore : IOrderStore
     /// <summary>Simulates another user moving the order between the read and the update.</summary>
     public bool LoseNextTransition { get; set; }
     public (Guid? UserId, string Locale)? Recipient { get; set; }
+    public Dictionary<Guid, Dictionary<Guid, int>> Accepted { get; } = [];
+    public Dictionary<Guid, OrderTotals> Totals { get; } = [];
+    public Dictionary<Guid, string?> RejectReasons { get; } = [];
+    /// <summary>Simulates someone moving the order between the desk's read and its quantity save.</summary>
+    public bool LoseNextSave { get; set; }
 
     public Task<PharmacyRef?> GetPharmacyAsync(Guid id, CancellationToken ct = default) => Task.FromResult(Pharmacies.FirstOrDefault(p => p.Id == id));
     public Task<PharmacyRef?> GetPharmacyForUserAsync(Guid userId, CancellationToken ct = default) =>
@@ -39,9 +44,36 @@ public sealed class InMemoryOrderStore : IOrderStore
     public Task<IReadOnlyList<Order>> GetChildOrdersAsync(Guid parentId, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<Order>>(Placed.Where(o => o.ParentOrderId == parentId).Select(ToOrder).ToList());
 
-    private Order ToOrder(NewOrder o) => new(o.Id, Placed.IndexOf(o) + 1, o.PharmacyId, o.Status, o.PaymentMethod, o.Note, o.ParentOrderId, o.PlacedByRep,
-        o.Price.Gross, o.Price.ProductDiscount, o.Price.CashDiscountPct, o.Price.CashDiscount, 0m, o.Price.PointsUsed, o.Price.PointsValue, o.Price.Net, Created[o.Id],
-        o.Price.Lines.Select(l => new OrderLineView(l.ProductId, l.Code, l.NameEn, l.NameAr, l.Qty, null, l.UnitPrice, l.ProductDiscountPct, l.UnitNetPrice)).ToList());
+    private Order ToOrder(NewOrder o)
+    {
+        var t = Totals.TryGetValue(o.Id, out var x) ? x : new OrderTotals(o.Price.Gross, o.Price.ProductDiscount, o.Price.CashDiscount, o.Price.Net);
+        Accepted.TryGetValue(o.Id, out var acc);
+        return new Order(o.Id, Placed.IndexOf(o) + 1, o.PharmacyId, o.Status, o.PaymentMethod, o.Note, o.ParentOrderId, o.PlacedByRep,
+            t.Gross, t.ProductDiscount, o.Price.CashDiscountPct, t.CashDiscount, 0m, o.Price.PointsUsed, o.Price.PointsValue, t.Net, Created[o.Id],
+            o.Price.Lines.Select(l => new OrderLineView(l.ProductId, l.Code, l.NameEn, l.NameAr, l.Qty, acc is not null && acc.TryGetValue(l.ProductId, out var q) ? q : null, l.UnitPrice, l.ProductDiscountPct, l.UnitNetPrice)).ToList());
+    }
+
+    public Task<(IReadOnlyList<DeskOrderSummary> Items, int Total)> ListDeskAsync(DeskQuery q, CancellationToken ct = default)
+    {
+        var rows = Placed.Select(o => (o, p: Pharmacies.First(p => p.Id == o.PharmacyId)))
+            .Where(x => (q.Areas is null || (x.p.AreaId is { } a && q.Areas.Contains(a))) && (q.Status is null || x.o.Status == q.Status) && (q.PharmacyId is null || x.o.PharmacyId == q.PharmacyId)
+                        && (q.AreaId is null || x.p.AreaId == q.AreaId) && (q.OrderNo is null || Placed.IndexOf(x.o) + 1 == q.OrderNo)).ToList();
+        var queue = q.Status is OrderStatus.Requested or OrderStatus.Awaiting;
+        var ordered = queue ? rows.OrderBy(x => Created[x.o.Id]) : rows.OrderByDescending(x => Created[x.o.Id]);
+        IReadOnlyList<DeskOrderSummary> page = ordered.Skip(q.Skip).Take(q.Take)
+            .Select(x => new DeskOrderSummary(x.o.Id, Placed.IndexOf(x.o) + 1, x.o.Status, x.o.PaymentMethod, Totals.TryGetValue(x.o.Id, out var t) ? t.Net : x.o.Price.Net, Created[x.o.Id], x.o.ParentOrderId, x.o.PlacedByRep, x.o.Price.Lines.Count, x.p.Id, x.p.Name, x.p.AreaId)).ToList();
+        return Task.FromResult((page, rows.Count));
+    }
+
+    public Task<bool> SaveQuantitiesAsync(Guid orderId, string expectedStatus, IReadOnlyDictionary<Guid, int> accepted, OrderTotals totals, CancellationToken ct = default)
+    {
+        var i = Placed.FindIndex(o => o.Id == orderId);
+        if (LoseNextSave) { LoseNextSave = false; Placed[i] = Placed[i] with { Status = OrderStatus.Cancelled }; return Task.FromResult(false); }
+        if (i < 0 || Placed[i].Status != expectedStatus) return Task.FromResult(false);
+        Accepted[orderId] = new Dictionary<Guid, int>(accepted);
+        Totals[orderId] = totals;
+        return Task.FromResult(true);
+    }
 
     public Task<(IReadOnlyList<OrderSummary> Items, int Total)> ListOrdersAsync(Guid pharmacyId, string? status, int skip, int take, CancellationToken ct = default)
     {
@@ -54,7 +86,7 @@ public sealed class InMemoryOrderStore : IOrderStore
     public Task<IReadOnlyList<TimelineRow>> GetTimelineAsync(Guid orderId, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<TimelineRow>>(History.Where(h => h.OrderId == orderId).Select(h => h.Row).OrderBy(r => r.At).ToList());
 
-    public Task<bool> TransitionAsync(Guid orderId, string from, string to, Guid? changedBy, string? reason, CancellationToken ct = default)
+    public Task<bool> TransitionAsync(Guid orderId, string from, string to, Guid? changedBy, string? reason, CancellationToken ct = default, bool fillAccepted = false)
     {
         var i = Placed.FindIndex(o => o.Id == orderId);
         if (LoseNextTransition) { LoseNextTransition = false; Placed[i] = Placed[i] with { Status = OrderStatus.Accepted }; return Task.FromResult(false); }
@@ -62,6 +94,13 @@ public sealed class InMemoryOrderStore : IOrderStore
         if (!OrderStateMachine.CanMove(from, to)) throw new InvalidOperationException("The database trigger would refuse this move");
         Placed[i] = Placed[i] with { Status = to };
         if (to == OrderStatus.Cancelled) CancelReasons[orderId] = reason;
+        if (to == OrderStatus.Rejected) RejectReasons[orderId] = reason;
+        if (fillAccepted)
+        {
+            var lines = Placed[i].Price.Lines;
+            var have = Accepted.TryGetValue(orderId, out var a) ? a : (Accepted[orderId] = []);
+            foreach (var l in lines) have.TryAdd(l.ProductId, l.Qty);
+        }
         History.Add((orderId, new TimelineRow(from, to, DateTimeOffset.UtcNow.AddMinutes(5), changedBy, reason)));
         return Task.FromResult(true);
     }
@@ -98,6 +137,14 @@ public sealed class RecordingReservation : IStockReservation
 {
     public List<(Guid OrderId, IReadOnlyList<ReservationLine> Lines)> Calls { get; } = [];
     public List<Guid> Released { get; } = [];
+    public List<(Guid OrderId, IReadOnlyList<ReservationLine> Lines)> Resized { get; } = [];
+    public bool FailResize { get; set; }
+    public Task ResizeAsync(Guid orderId, IReadOnlyList<ReservationLine> lines, CancellationToken ct = default)
+    {
+        if (FailResize) throw new InvalidOperationException("inventory is down");
+        Resized.Add((orderId, lines));
+        return Task.CompletedTask;
+    }
     public bool FailRelease { get; set; }
     public Task ReserveAsync(Guid orderId, IReadOnlyList<ReservationLine> lines, CancellationToken ct = default) { Calls.Add((orderId, lines)); return Task.CompletedTask; }
     public Task ReleaseAsync(Guid orderId, CancellationToken ct = default)
