@@ -65,7 +65,7 @@ None.
 | AXILR-84 | Sample balances and deck library | S7.2 | Backlog |
 | AXILR-86 | Marketing activities, cost and ROI calculation | S8 | In Review |
 | AXILR-88 | Rep targets, achievement and expenses | S8.2 | Backlog |
-| AXILR-90 | Returns workflow | S9.1 | Backlog |
+| AXILR-90 | Returns workflow | S9 | In Review |
 | AXILR-92 | Loyalty points ledger, supplier invoices and offers | S9.2 | Backlog |
 | AXILR-94 | Notification service (in-app, push, SMS) | S10.1 | In Review |
 | AXILR-96 | Offline sync endpoints and reports API | S10.2 | Backlog |
@@ -150,3 +150,12 @@ Foundation first, after the scaffold/stack approval and `dev` exist: the tasks o
 - A pharmacy linked to several doctors counts once in a rep's line and once in the grand total; per-doctor lines sum each doctor's own linked pharmacies. The report covers doctors with an approved request; pharmacies linked only to doctors with no current rep are not in the rep lines.
 - Not done: receipt upload/storage (needs the file storage decision, AXILR-125; the API accepts a receiptFileId but does not check it exists beyond the DB foreign key); notifications to the rep on decision (can reuse the notification service next); CSV/Excel parsing (the API takes parsed rows; the FE reads the file).
 - Tests: 22 (formula, service, API, real database); full suite 658 pass.
+
+## AXILR-90 notes
+- Pharmacy (or staff with `orders.place_for_pharmacy` inside their scope): `POST /returns` (lines: product, quantity, expiry date, batch; optional order of the same pharmacy), `GET /returns`, `GET /returns/{id}`. Tele sales (`orders.desk`, own areas): `GET /desk/returns[/{id}]`, `POST /desk/returns/{id}/decision`. Warehouse (`inventory.manage`): `GET /warehouse/returns` (approved by default), `POST /warehouse/returns/{id}/receive`.
+- Approval chooses a replacement per line (default: same product, same quantity; quantity 0 = none). If any replacement is wanted, a **free** replacement order is placed for the pharmacy (list price kept, 100% product discount, net 0, cash), stock is reserved for it and it is moved straight to `accepted`, so the warehouse and delivery handle it like any order; the pharmacy is told through the normal order-status event. Approval is refused with a conflict when stock cannot cover the replacement. If someone else decides the return first, the replacement order is cancelled and its reservation released.
+- Rejecting needs a reason. Decisions are final (also enforced by DB triggers).
+- Receiving needs a condition and quantity for every line. Sellable goods go back into stock and the movement is logged (`return_in` into the batch with the same number and expiry, otherwise a new batch; a number that clashes with a different expiry goes to a separate `RET-<no>-<line>` batch). Damaged goods are recorded on the return line only; they are not added to stock (there is no damaged-stock store yet).
+- Not done: notifying the pharmacy when its return is approved/rejected/received (only the replacement order notifies); idempotent submit (no client id in the schema); attaching photos; credit instead of replacement.
+- Failure window: the replacement order is saved before the decision and cancelled if the decision loses; a crash between the two could leave an accepted order without a return (rare, visible in the order desk).
+- Tests: 14 (service, API, real database); full suite 672 pass.
