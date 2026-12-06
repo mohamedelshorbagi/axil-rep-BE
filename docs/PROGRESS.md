@@ -127,3 +127,10 @@ Foundation first, after the scaffold/stack approval and `dev` exist: the tasks o
 - Rules: a plan starts on the company's first day of the week (setting `planning.week_start_day`, ISO 1-7, default 7 = Sunday, as in the prototype); days inside the week; visits only on field days; only the rep's assigned doctors and linked pharmacies; a doctor or pharmacy once a day; a visit outside the doctor's weekdays or time window is flagged and needs a reason; at least one visit to send; submitted and approved plans cannot be edited by the rep; a rejected plan goes back to draft when the rep saves it; a manager cannot decide their own plan. Reject reason minimum = `validation.rejection_reason_min_chars` (default 10), maximum 500.
 - Approval with changes records what changed (added, removed, moved, day types) as an `edited` event, and the rep is notified (`plan.approved`, `plan.approved_changes`, `plan.rejected`); a failing notification never undoes the decision.
 - Not done: plan-vs-actual and unplanned visits (need the visit tables, AXILR-110/81); road distance and automatic route options (G6, AXILR-137); manager copy-week.
+
+## AXILR-149 notes
+- `GET/PUT /pharmacies/{id}/sms-switches` (permission `orders.desk`, module orders): the three switches (specialDiscount, offers, points); a change is saved with an audit row `pharmacy.sms_switches` in one transaction; an unchanged PUT writes nothing.
+- `NotificationService` asks the switch store before sending an SMS: `special_discount.decided` follows the special-discount switch, events starting `offer.` the offers switch, `points.` the points switch. All other events (password links, resets, order updates) always go out. The in-app notification and push are never affected.
+- If the switches cannot be read the SMS is still sent (a lost message is worse than an extra one).
+- Offer and points event types (`offer.*`, `points.*`) have no templates yet; they follow when AXILR-92 adds them.
+- Tests: 8 rule cases, service/API tests, real-DB round trip (626 total pass). `EfPlanTests.Submitting_once_then_approving...` is order-flaky on same-timestamp history events (pre-existing, seen once, passed on re-run).

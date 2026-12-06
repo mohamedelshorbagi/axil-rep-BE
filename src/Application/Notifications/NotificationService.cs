@@ -13,7 +13,7 @@ public sealed record NotifyResult(Notification Notification, int PushSent, int P
 
 /// <summary>Writes the in-app notification, pushes to the user's devices and, when asked, sends an SMS through the separate SMS service.</summary>
 public sealed class NotificationService(
-    INotificationStore store, IPushSender push, SmsService sms, TimeProvider clock)
+    INotificationStore store, IPushSender push, SmsService sms, TimeProvider clock, IPharmacySmsSwitchStore? switches = null)
 {
     public async Task<NotifyResult> NotifyAsync(NotifyRequest r, CancellationToken ct = default)
     {
@@ -59,7 +59,7 @@ public sealed class NotificationService(
         }
 
         SmsMessage? smsMessage = null;
-        if (!string.IsNullOrWhiteSpace(r.SmsPhone))
+        if (!string.IsNullOrWhiteSpace(r.SmsPhone) && await SmsAllowedAsync(r, ct))
         {
             smsMessage = await sms.SendAsync(new SmsMessage
             {
@@ -74,5 +74,20 @@ public sealed class NotificationService(
         }
 
         return new NotifyResult(notification, sent, failed, smsMessage, pushErrors);
+    }
+
+    /// <summary>A pharmacy can turn off the SMS of some events; when its switches cannot be read the SMS is still sent, because a lost message is worse than an extra one.</summary>
+    private async Task<bool> SmsAllowedAsync(NotifyRequest r, CancellationToken ct)
+    {
+        if (switches is null || r.PharmacyId is null) return true;
+        try
+        {
+            var s = await switches.GetAsync(r.PharmacyId.Value, ct);
+            return s is null || SmsSwitchRules.Allows(r.EventType, s);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return true;
+        }
     }
 }

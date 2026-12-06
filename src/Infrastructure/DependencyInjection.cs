@@ -83,6 +83,8 @@ public static class DependencyInjection
         services.AddScoped<ICompanyConfigStore, EfCompanyConfigStore>();
         services.AddScoped<CompanyConfigService>();
         services.AddScoped<INotificationStore, EfNotificationStore>();
+        services.AddScoped<IPharmacySmsSwitchStore, EfPharmacySmsSwitchStore>();
+        services.AddScoped<PharmacySmsSwitchService>();
         services.AddScoped<NotificationService>();
         services.AddScoped<AuthService>();
         services.AddScoped<EfAdminStore>();
