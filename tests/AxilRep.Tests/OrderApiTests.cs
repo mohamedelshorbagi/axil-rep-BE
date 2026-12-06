@@ -23,6 +23,8 @@ public class OrderApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
         s.RemoveAll<IOrderStore>(); s.AddSingleton<IOrderStore>(_store);
         s.RemoveAll<ISpecialDiscountStore>(); s.AddSingleton<ISpecialDiscountStore>(_store);
         s.RemoveAll<ICompanyConfigStore>(); s.AddSingleton<ICompanyConfigStore>(_config);
+        s.RemoveAll<IStockAvailability>(); s.AddSingleton<IStockAvailability, NoStockAvailability>();
+        s.RemoveAll<IStockReservation>(); s.AddSingleton<IStockReservation, NoStockReservation>();
     })).CreateClient();
 
     private Product Product()
