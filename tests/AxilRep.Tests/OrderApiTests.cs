@@ -149,4 +149,37 @@ public class OrderApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Delete, $"/saved-carts/{id}", token)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Get, $"/saved-carts/{id}", token)).StatusCode);
     }
+
+    [Fact]
+    public async Task A_pharmacy_lists_tracks_and_cancels_its_order_over_http()
+    {
+        var token = await SignInAsync(true);
+        var placed = (await (await Send(HttpMethod.Post, "/orders", token, Cart())).Content.ReadFromJsonAsync<JsonElement>())[0];
+        var id = placed.GetProperty("id").GetGuid();
+
+        var list = await (await Send(HttpMethod.Get, "/orders?status=requested&take=5", token)).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(1, list.GetProperty("total").GetInt32());
+        Assert.Equal(id, list.GetProperty("items")[0].GetProperty("id").GetGuid());
+
+        var cancel = await Send(HttpMethod.Post, $"/orders/{id}/cancel", token, new { reason = "changed my mind" });
+        Assert.Equal(HttpStatusCode.OK, cancel.StatusCode);
+        Assert.Equal("cancelled", (await cancel.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("status").GetString());
+
+        var timeline = await (await Send(HttpMethod.Get, $"/orders/{id}/timeline", token)).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(2, timeline.GetArrayLength());
+        Assert.Equal("cancelled", timeline[1].GetProperty("toStatus").GetString());
+
+        // cancelling again is a conflict, an unknown order is 404, a bad filter is 400
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, $"/orders/{id}/cancel", token, new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Post, $"/orders/{Guid.NewGuid()}/cancel", token, new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Get, "/orders?status=nonsense", token)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Tracking_endpoints_need_a_signed_in_user()
+    {
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Send(HttpMethod.Get, "/orders", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Send(HttpMethod.Get, $"/orders/{Guid.NewGuid()}/timeline", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Send(HttpMethod.Post, $"/orders/{Guid.NewGuid()}/cancel", null, new { })).StatusCode);
+    }
 }

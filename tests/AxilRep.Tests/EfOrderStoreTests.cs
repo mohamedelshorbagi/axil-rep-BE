@@ -52,7 +52,7 @@ public class EfOrderStoreTests
     {
         var fake = new FakeStock();
         foreach (var s in stock ?? []) fake.Levels[s.Key] = s.Value;
-        return new OrderService(new EfOrderStore(db), new PricingService(new EfPricingStore(db, TimeProvider.System)), fake, new NoStockReservation(), new NoPointsBalance());
+        return new OrderService(new EfOrderStore(db), new PricingService(new EfPricingStore(db, TimeProvider.System)), fake, new NoStockReservation(), new NoPointsBalance(), new RecordingEvents());
     }
 
     [PgFact]
@@ -149,5 +149,74 @@ public class EfOrderStoreTests
         Assert.True((await svc.DeleteCartAsync(made.Value.Id.Value, caller)).Succeeded);
         Assert.Equal(0L, await ScalarAsync<long>($"SELECT count(*) FROM saved_cart_line WHERE cart_id = '{made.Value.Id}'"));
         Assert.Empty((await svc.ListCartsAsync(null, caller)).Value!);
+    }
+
+    private static async Task<OrderService> ServiceWithAsync(AxilDbContext db, RecordingReservation? reservation = null) =>
+        new(new EfOrderStore(db), new PricingService(new EfPricingStore(db, TimeProvider.System)), new FakeStock(), reservation ?? new RecordingReservation(), new NoPointsBalance(), new RecordingEvents());
+
+    [PgFact]
+    public async Task Cancelling_writes_the_status_the_reason_and_a_history_row_and_the_list_and_timeline_read_them_back()
+    {
+        var (_, user) = await PharmacyAsync();
+        var product = await ProductAsync();
+        await using var db = NewDb();
+        var reservation = new RecordingReservation();
+        var svc = await ServiceWithAsync(db, reservation);
+        var caller = new OrderCaller(user, false, []);
+        var order = (await svc.PlaceAsync(new PlaceOrderRequest(null, PaymentMethod.Cash, [new(product, 1)]), caller)).Value![0];
+        var keep = (await svc.PlaceAsync(new PlaceOrderRequest(null, PaymentMethod.Cash, [new(product, 2)]), caller)).Value![0];
+
+        var cancelled = await svc.CancelAsync(order.Id, new CancelOrderRequest("by mistake"), caller);
+        Assert.True(cancelled.Succeeded, cancelled.Message);
+        Assert.Equal([order.Id], reservation.Released);
+        Assert.Equal("by mistake", await ScalarAsync<string>($"SELECT cancel_reason FROM customer_order WHERE id = '{order.Id}'"));
+        Assert.Equal(1L, await ScalarAsync<long>($"SELECT count(*) FROM order_status_history WHERE order_id = '{order.Id}' AND from_status = 'requested' AND to_status = 'cancelled' AND changed_by = '{user}'"));
+
+        var timeline = (await svc.TimelineAsync(order.Id, caller)).Value!;
+        Assert.Equal(["requested", "cancelled"], timeline.Select(t => t.ToStatus));
+        Assert.All(timeline, t => Assert.True(t.ByPharmacy));
+
+        var list = (await svc.ListAsync(null, null, null, null, caller)).Value!;
+        Assert.Equal(2, list.Total);
+        Assert.Equal(keep.Id, list.Items[0].Id);   // newest first
+        Assert.Equal(1, list.Items[0].LineCount);
+        Assert.Equal([order.Id], (await svc.ListAsync(null, "cancelled", null, null, caller)).Value!.Items.Select(i => i.Id));
+    }
+
+    [PgFact]
+    public async Task Only_one_of_two_people_moving_the_same_order_wins()
+    {
+        var (_, user) = await PharmacyAsync();
+        var product = await ProductAsync();
+        await using var db = NewDb();
+        var svc = await ServiceWithAsync(db);
+        var order = (await svc.PlaceAsync(new PlaceOrderRequest(null, PaymentMethod.Cash, [new(product, 1)]), new OrderCaller(user, false, []))).Value![0];
+        await using var a = NewDb();
+        await using var b = NewDb();
+        Assert.True(await new EfOrderStore(a).TransitionAsync(order.Id, "requested", "accepted", null, null));
+        Assert.False(await new EfOrderStore(b).TransitionAsync(order.Id, "requested", "cancelled", user, null));
+        Assert.Equal("accepted", await ScalarAsync<string>($"SELECT status FROM customer_order WHERE id = '{order.Id}'"));
+        Assert.Equal(0L, await ScalarAsync<long>($"SELECT count(*) FROM order_status_history WHERE order_id = '{order.Id}' AND to_status = 'cancelled'"));
+    }
+
+    [PgFact]
+    public async Task The_application_lifecycle_matches_the_database_trigger_for_every_pair_of_statuses()
+    {
+        var (_, user) = await PharmacyAsync();
+        var product = await ProductAsync();
+        await using var db = NewDb();
+        var svc = await ServiceWithAsync(db);
+        var caller = new OrderCaller(user, false, []);
+        foreach (var from in OrderStatus.All)
+        foreach (var to in OrderStatus.All.Where(t => t != from))   // writing the same status again is not a move
+        {
+            // a fresh order forced into the starting status without going through the trigger's insert rule
+            var order = (await svc.PlaceAsync(new PlaceOrderRequest(null, PaymentMethod.Cash, [new(product, 1)]), caller)).Value![0];
+            await ExecAsync($"ALTER TABLE customer_order DISABLE TRIGGER USER; UPDATE customer_order SET status = '{from}', reject_reason = 'r' WHERE id = '{order.Id}'; ALTER TABLE customer_order ENABLE TRIGGER USER");
+            var allowedByDb = true;
+            try { await ExecAsync($"UPDATE customer_order SET status = '{to}', reject_reason = 'r' WHERE id = '{order.Id}'"); }
+            catch (PostgresException) { allowedByDb = false; }
+            Assert.True(allowedByDb == OrderStateMachine.CanMove(from, to), $"{from} -> {to}: database {allowedByDb}, application {OrderStateMachine.CanMove(from, to)}");
+        }
     }
 }

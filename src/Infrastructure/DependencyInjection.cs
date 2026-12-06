@@ -100,6 +100,7 @@ public static class DependencyInjection
         // the points ledger (AXILR-118) and stock reservation (AXILR-72) replace these two when they exist; until then no points can be spent and nothing is reserved
         services.AddSingleton<IPointsBalance, NoPointsBalance>();
         services.AddSingleton<IStockReservation, NoStockReservation>();
+        services.AddScoped<IOrderEvents, NotificationOrderEvents>();
         services.AddScoped<OrderService>();
         return services;
     }
