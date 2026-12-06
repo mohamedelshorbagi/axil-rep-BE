@@ -48,7 +48,16 @@ public static class NotificationTemplates
             ["special_discount.decided"] = new("Special discount decision", "قرار الخصم الخاص",
                 "Your special discount request for order {order} was {decision}.",
                 "تم {decision} طلب الخصم الخاص للطلب {order}.",
-                "Special discount for order {order}: {decision}.", "الخصم الخاص للطلب {order}: {decision}.")
+                "Special discount for order {order}: {decision}.", "الخصم الخاص للطلب {order}: {decision}."),
+            ["plan.approved"] = new("Plan approved", "تم اعتماد الخطة",
+                "Your plan for the week of {week} was approved.", "تم اعتماد خطتك للأسبوع الذي يبدأ {week}.",
+                "Your plan for the week of {week} was approved.", "تم اعتماد خطتك للأسبوع الذي يبدأ {week}."),
+            ["plan.approved_changes"] = new("Plan approved with changes", "تم اعتماد الخطة مع تعديلات",
+                "Your plan for the week of {week} was approved with changes. Open it to see them.", "تم اعتماد خطتك للأسبوع الذي يبدأ {week} مع تعديلات. افتحها لرؤيتها.",
+                "Your plan for the week of {week} was approved with changes.", "تم اعتماد خطتك للأسبوع الذي يبدأ {week} مع تعديلات."),
+            ["plan.rejected"] = new("Plan sent back", "تمت إعادة الخطة",
+                "Your plan for the week of {week} was sent back: {reason}", "تمت إعادة خطتك للأسبوع الذي يبدأ {week}: {reason}",
+                "Plan for {week} sent back: {reason}", "أُعيدت خطة {week}: {reason}")
         };
 
     public static string Render(string template, IReadOnlyDictionary<string, string> args)

@@ -188,7 +188,7 @@ public class EfDoctorTests
             """);
         await using var db = NewDb();
         var store = new EfDoctorStore(db);
-        Assert.Equal(on, Assert.Single((await store.ListRepsAsync()).Where(r => r.FullName.EndsWith(t))).Id);
+        Assert.Equal(on, Assert.Single(await store.ListRepsAsync(), r => r.FullName.EndsWith(t)).Id);
         Assert.Equal(2, (await store.SearchPharmaciesAsync(t, null, 20)).Count);
         Assert.Equal(phA, Assert.Single(await store.SearchPharmaciesAsync(t, [area], 20)).Id);
         Assert.Empty(await store.SearchPharmaciesAsync(t, [], 20));
