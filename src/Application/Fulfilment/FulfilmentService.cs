@@ -25,6 +25,8 @@ public sealed class FulfilmentService(IOrderStore orders, IFulfilmentStore store
         return AdminResult<DeskOrderPage>.Ok(new DeskOrderPage(items, total));
     }
 
+    public async Task<IReadOnlyList<DeliveryRep>> DeliveryRepsAsync(CancellationToken ct = default) => await store.ListDeliveryRepsAsync(ct);
+
     public async Task<AdminResult<PickPlan>> GetAsync(Guid id, CancellationToken ct = default)
     {
         var order = await orders.GetOrderAsync(id, ct);

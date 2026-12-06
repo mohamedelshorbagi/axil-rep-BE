@@ -53,7 +53,8 @@ None.
 | AXILR-65 | Order desk API | S4.1 | In Review |
 | AXILR-67 | Special discount request/decision workflow | S4.2 | Done |
 | AXILR-72 | Inventory service (stock, batches, holds, pre-order release) | S5.1 | Done |
-| AXILR-74 | Fulfilment API (prepare, short-pick, dispatch) | S5.2 | In Review |
+| AXILR-74 | Fulfilment API (prepare, short-pick, dispatch) | S5.2 | Done |
+| AXILR-162 | GET /fulfilment/delivery-reps (active sales_rep users; role to be confirmed) | S5.2 | In Review |
 | AXILR-69 | Delivery and check-in service | S4.3 | Backlog |
 | AXILR-72 | Inventory service | S5.1 | Backlog |
 | AXILR-74 | Fulfilment API: prepare, short-pick, dispatch, sample issue | S5.2 | Backlog |

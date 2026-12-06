@@ -10,6 +10,14 @@ namespace AxilRep.Infrastructure.Fulfilment;
 
 public sealed class EfFulfilmentStore(AxilDbContext db, EfInventoryStore inventory) : IFulfilmentStore
 {
+    public async Task<IReadOnlyList<DeliveryRep>> ListDeliveryRepsAsync(CancellationToken ct = default) =>
+        await db.Database.SqlQuery<DeliveryRep>($"""
+            SELECT u.id AS "Id", u.full_name AS "FullName", u.phone AS "Phone"
+            FROM app_user u
+            WHERE u.is_active AND EXISTS (SELECT 1 FROM user_role ur JOIN role r ON r.id = ur.role_id WHERE ur.user_id = u.id AND r.code = 'sales_rep')
+            ORDER BY u.full_name, u.id
+            """).ToListAsync(ct);
+
     public async Task<Guid?> GetActiveRepAsync(Guid orderId, CancellationToken ct = default)
     {
         var rows = await db.Database.SqlQuery<Guid>($"""SELECT assigned_to AS "Value" FROM delivery_assignment WHERE order_id = {orderId} AND status <> 'cancelled'""").ToListAsync(ct);

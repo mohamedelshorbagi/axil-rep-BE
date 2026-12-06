@@ -16,6 +16,7 @@ public class FulfilmentServiceTests
         public Task<bool> ShortPickAsync(Guid orderId, string expectedStatus, IReadOnlyDictionary<Guid, int> accepted, OrderTotals totals, NewOrder? pre, Guid? by, string? reason, CancellationToken ct = default)
         { Saved = (accepted, totals, pre); return Task.FromResult(ShortOk); }
         public Task<DispatchResult> DispatchAsync(Guid orderId, Guid rep, Guid? by, CancellationToken ct = default) => Task.FromResult(Dispatch);
+        public Task<IReadOnlyList<DeliveryRep>> ListDeliveryRepsAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<DeliveryRep>>([new DeliveryRep(Guid.Empty, "Rep", null)]);
         public Task<Guid?> GetActiveRepAsync(Guid orderId, CancellationToken ct = default) => Task.FromResult<Guid?>(null);
     }
 
@@ -48,6 +49,13 @@ public class FulfilmentServiceTests
             new PriceBreakdown(priced, gross, 0m, gross, cashPct, cash, 0, 0m, gross - cash, false))]);
         _orders.Accepted[id] = lines.ToDictionary(l => l.P, l => l.Qty);
         return id;
+    }
+
+    [Fact]
+    public async Task The_service_lists_the_delivery_reps_from_the_store()
+    {
+        var reps = await _svc.DeliveryRepsAsync();
+        Assert.Equal("Rep", Assert.Single(reps).FullName);
     }
 
     [Fact]

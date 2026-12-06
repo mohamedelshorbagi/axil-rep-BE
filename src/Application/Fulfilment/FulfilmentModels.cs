@@ -16,6 +16,9 @@ public sealed record PickedLine(Guid ProductId, int Qty);
 public sealed record ShortPickRequest(IReadOnlyList<PickedLine>? Lines, string? Reason);
 public sealed record DispatchRequest(Guid DeliveryRepId);
 
+/// <summary>A staff member the warehouse can hand an order to for delivery.</summary>
+public sealed record DeliveryRep(Guid Id, string FullName, string? Phone);
+
 public sealed record ShortPickResult(PickPlan Plan, Guid? PreorderId);
 
 public enum DispatchOutcome { Dispatched, AlreadyDispatched, WrongStatus, WrongRep, RepNotFound, NotEnoughStock }
@@ -34,6 +37,9 @@ public interface IFulfilmentStore
     /// If any line cannot be covered in full nothing changes. Repeating the call for the same rep changes nothing and says so.
     /// </summary>
     Task<DispatchResult> DispatchAsync(Guid orderId, Guid deliveryRepId, Guid? by, CancellationToken ct = default);
+
+    /// <summary>Active users who can deliver (role sales_rep), by name.</summary>
+    Task<IReadOnlyList<DeliveryRep>> ListDeliveryRepsAsync(CancellationToken ct = default);
 
     Task<Guid?> GetActiveRepAsync(Guid orderId, CancellationToken ct = default);
 }
