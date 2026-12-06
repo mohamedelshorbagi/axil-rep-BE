@@ -52,7 +52,8 @@ None.
 | AXILR-63 | Order tracking, cancellation rules, status events (issue reports waiting for a DB table, see notes) | S3.3 | In Review |
 | AXILR-65 | Order desk API | S4.1 | In Review |
 | AXILR-67 | Special discount request/decision workflow | S4.2 | Done |
-| AXILR-72 | Inventory service (stock, batches, holds, pre-order release) | S5.1 | In Review |
+| AXILR-72 | Inventory service (stock, batches, holds, pre-order release) | S5.1 | Done |
+| AXILR-74 | Fulfilment API (prepare, short-pick, dispatch) | S5.2 | In Review |
 | AXILR-69 | Delivery and check-in service | S4.3 | Backlog |
 | AXILR-72 | Inventory service | S5.1 | Backlog |
 | AXILR-74 | Fulfilment API: prepare, short-pick, dispatch, sample issue | S5.2 | Backlog |
@@ -98,6 +99,14 @@ None.
 - `InventoryStockAvailability` / `InventoryStockReservation` replace the no-op stock services: products with no batch now show 0 available (so the shop treats them as pre-order).
 - `IInventoryStore.IssueAsync` (earliest expiry first, expired batches skipped) is ready for AXILR-74 fulfilment; `ReturnInAsync` for returns.
 - Needs from other repos (not done here): permissions `inventory.view` and `inventory.manage` in the DB seeds.
+
+## AXILR-74 notes
+- Warehouse (module `warehouse`, permission `fulfilment.manage`): `GET /fulfilment/orders` (status accepted|preparing|ontheway|delivered, default accepted, oldest-first is not applied), `GET /fulfilment/orders/{id}` (pick plan + receipt data: lines, batches earliest expiry first, expired never offered, `canDispatch`, rep), `POST .../prepare`, `POST .../short-pick`, `POST .../dispatch`.
+- Prepare: accepted to preparing; repeating it is harmless.
+- Short-pick (only while preparing, reason required): lowers the sent quantity of some lines; the order is re-priced (same rules as the desk edit; refused when a special discount is set), the rest becomes a pre-order linked to the order (same prices and cash discount, no points), holds shrink to what is sent, the pharmacy is notified. One transaction.
+- Dispatch `{deliveryRepId}`: one transaction takes the order row lock, takes the stock out of the batches (earliest expiry first, expired skipped), moves preparing to ontheway with its history row and creates the delivery assignment. Not enough sellable stock rolls everything back (409; send less or receive stock). Repeating for the same rep changes nothing; another rep gets 409. Tested with 5 simultaneous dispatches.
+- Not done (blocked): sample issue per rep allocation needs the samples tables (DB task 111). Receipt is returned as data for the print screen (AXILR-75).
+- Needs from other repos: permission `fulfilment.manage` in the DB seeds.
 
 ## Next recommended tasks
 Foundation first, after the scaffold/stack approval and `dev` exist: the tasks of story S1.1 for this repo (AXILR-42 Authentication API and role/scope authorization), then the rest in story order. Respect dependencies: a DB schema task precedes its BE task, which precedes its client tasks.

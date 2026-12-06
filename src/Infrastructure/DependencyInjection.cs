@@ -2,7 +2,9 @@ using AxilRep.Application.Admin;
 using AxilRep.Application.Auth;
 using AxilRep.Application.Config;
 using AxilRep.Application.Catalog;
+using AxilRep.Application.Fulfilment;
 using AxilRep.Application.Inventory;
+using AxilRep.Infrastructure.Fulfilment;
 using AxilRep.Infrastructure.Inventory;
 using AxilRep.Application.Orders;
 using AxilRep.Application.Registrations;
@@ -111,6 +113,9 @@ public static class DependencyInjection
         services.AddScoped<IStockAvailability, InventoryStockAvailability>();
         services.AddScoped<IStockReservation, InventoryStockReservation>();
         services.AddScoped<InventoryService>();
+        services.AddScoped<EfInventoryStore>();
+        services.AddScoped<IFulfilmentStore, EfFulfilmentStore>();
+        services.AddScoped<FulfilmentService>();
         return services;
     }
 }

@@ -280,7 +280,8 @@ public sealed class EfInventoryStore(AxilDbContext db, TimeProvider clock) : IIn
     {
         var issued = new List<ReservationLine>(); var shortfall = new List<ReservationLine>();
         var today = Today;
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        // joins the caller's transaction when there is one (dispatch takes the stock out in the same step as the status change)
+        await using var own = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(ct) : null;
         var active = await db.Database.SqlQuery<ReservationRow>($"""SELECT id AS "Id", product_id AS "ProductId", units AS "Units" FROM stock_reservation WHERE order_id = {orderId} AND status = 'active' ORDER BY product_id""").ToListAsync(ct);
         foreach (var r in active)
         {
@@ -306,7 +307,7 @@ public sealed class EfInventoryStore(AxilDbContext db, TimeProvider clock) : IIn
                 if (done > 0) await db.Database.ExecuteSqlAsync($"UPDATE stock_reservation SET units = {left} WHERE id = {r.Id}", ct);
             }
         }
-        await tx.CommitAsync(ct);
+        if (own is not null) await own.CommitAsync(ct);
         return new IssueResult(issued, shortfall);
     }
 

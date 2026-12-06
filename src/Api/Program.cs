@@ -6,6 +6,7 @@ using AxilRep.Api.Catalog;
 using AxilRep.Api.MasterData;
 using AxilRep.Api.Notifications;
 using AxilRep.Api.Pricing;
+using AxilRep.Api.Fulfilment;
 using AxilRep.Api.Inventory;
 using AxilRep.Api.Orders;
 using AxilRep.Api.Registrations;
@@ -70,6 +71,7 @@ app.MapCatalogEndpoints();
 app.MapRegistrationEndpoints();
 app.MapOrderEndpoints();
 app.MapInventoryEndpoints();
+app.MapFulfilmentEndpoints();
 
 app.Run();
 
