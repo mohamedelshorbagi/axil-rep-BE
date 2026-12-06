@@ -175,4 +175,23 @@ public class EfDoctorTests
         Assert.Equal("class", await store.MissingReferenceAsync(null, phClass, null));
         Assert.Equal("area", await store.MissingReferenceAsync(null, null, Guid.NewGuid()));
     }
+
+    [PgFact]
+    public async Task Lookups_list_active_medical_reps_and_pharmacies_in_scope()
+    {
+        var t = Tag(); var area = await AreaAsync(); var other = await AreaAsync();
+        var on = Guid.NewGuid(); var off = Guid.NewGuid(); var phA = Guid.NewGuid(); var phB = Guid.NewGuid();
+        await ExecAsync($"""
+            INSERT INTO app_user (id, full_name, email, is_active) VALUES ('{on}', 'Zed {t}', '{on:N}@t.com', true), ('{off}', 'Amr {t}', '{off:N}@t.com', false);
+            INSERT INTO user_role (user_id, role_id) SELECT u, r.id FROM (VALUES ('{on}'::uuid), ('{off}'::uuid)) v(u), role r WHERE r.code = 'medical_rep';
+            INSERT INTO pharmacy (id, system_code, name, area_id) VALUES ('{phA}', 'A{t}', 'Nour {t}', '{area}'), ('{phB}', 'B{t}', 'Nour two {t}', '{other}');
+            """);
+        await using var db = NewDb();
+        var store = new EfDoctorStore(db);
+        Assert.Equal(on, Assert.Single((await store.ListRepsAsync()).Where(r => r.FullName.EndsWith(t))).Id);
+        Assert.Equal(2, (await store.SearchPharmaciesAsync(t, null, 20)).Count);
+        Assert.Equal(phA, Assert.Single(await store.SearchPharmaciesAsync(t, [area], 20)).Id);
+        Assert.Empty(await store.SearchPharmaciesAsync(t, [], 20));
+        Assert.Single(await store.SearchPharmaciesAsync("a" + t.ToLowerInvariant(), null, 20));
+    }
 }
