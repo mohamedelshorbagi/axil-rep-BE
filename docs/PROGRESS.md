@@ -63,7 +63,7 @@ None.
 | AXILR-79 | Weekly plan | S6.2 | Done except plan-vs-actual and unplanned visits (they wait for the visit schema, AXILR-110) |
 | AXILR-81 | Visit service | S7.1 | Backlog |
 | AXILR-84 | Sample balances and deck library | S7.2 | Backlog |
-| AXILR-86 | Marketing activities, cost and ROI | S8.1 | Backlog |
+| AXILR-86 | Marketing activities, cost and ROI calculation | S8 | In Review |
 | AXILR-88 | Rep targets, achievement and expenses | S8.2 | Backlog |
 | AXILR-90 | Returns workflow | S9.1 | Backlog |
 | AXILR-92 | Loyalty points ledger, supplier invoices and offers | S9.2 | Backlog |
@@ -142,3 +142,11 @@ Foundation first, after the scaffold/stack approval and `dev` exist: the tasks o
 - Assigning ends the open row of that role and opens a new one in one transaction with the audit row (`pharmacy.assign` / `pharmacy.unassign` / `pharmacy.sales_area` / `sales_area.create|update`); repeating the same assignment writes nothing. History stays (DB triggers forbid deleting or editing it).
 - Not checked: that the assigned user holds a tele sales / delivery rep role (role codes to be confirmed). Other modules do not yet filter by these assignments (orders desk still scopes by geographic area).
 - Follow-up fix (same task): the plan history query now orders events written in one transaction as submitted/reopened, edited, then approved/rejected (they share a timestamp and used to tie-break on a random id, which made `EfPlanTests.Submitting_once...` fail intermittently). The sales-area audit test counts rows by its own entity id so re-runs on the same database stay green.
+
+## AXILR-86 notes
+- Endpoints under `/marketing` (module marketing). Rep (`marketing.request`): `POST /requests` (own doctors only, idempotent on clientRequestId), `POST /requests/{id}/cancel` (pending only), `POST /requests/{id}/spend` (approved only; amount, date, optional receiptFileId, note). Manager (`marketing.manage`): `POST /requests/{id}/decision` (approve, or reject with a reason), `POST /sales/preview`, `POST /sales`, `GET /roi?from=yyyy-MM&to=yyyy-MM&repId=`. Both: `GET /requests`, `/requests/{id}`, `/requests/{id}/spend` (a rep sees only their own; a manager the requests of doctors in their geographic scope).
+- Sales upload: rows `{pharmacyCode, month yyyy-MM, amount}`; the preview marks each row valid/invalid (unknown or out-of-scope pharmacy, bad month, negative amount, duplicate pharmacy+month); the import is all-or-nothing and replaces an existing month; one audit row per upload (max 5000 rows).
+- ROI = (increase - cost) / cost where increase = sales in the period minus sales in the preceding period of the same number of months, cost = spend recorded in the period. No cost → ROI is null (never divides by zero). `RoiCalculator` is unit tested (zero cost, negative, rounding to 4 places, period maths across years).
+- A pharmacy linked to several doctors counts once in a rep's line and once in the grand total; per-doctor lines sum each doctor's own linked pharmacies. The report covers doctors with an approved request; pharmacies linked only to doctors with no current rep are not in the rep lines.
+- Not done: receipt upload/storage (needs the file storage decision, AXILR-125; the API accepts a receiptFileId but does not check it exists beyond the DB foreign key); notifications to the rep on decision (can reuse the notification service next); CSV/Excel parsing (the API takes parsed rows; the FE reads the file).
+- Tests: 22 (formula, service, API, real database); full suite 658 pass.
