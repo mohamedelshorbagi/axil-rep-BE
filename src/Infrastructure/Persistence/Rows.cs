@@ -247,6 +247,7 @@ public sealed class CustomerOrderRow
     public int PointsUsed { get; set; }
     public decimal PointsValue { get; set; }
     public decimal NetTotal { get; set; }
+    public string? CancelReason { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
 }
 
@@ -270,6 +271,7 @@ public sealed class OrderStatusHistoryRow
     public string ToStatus { get; set; } = "";
     public Guid? ChangedBy { get; set; }
     public string? Reason { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
 }
 
 public sealed class SavedCartRow

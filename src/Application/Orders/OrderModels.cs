@@ -4,7 +4,37 @@ namespace AxilRep.Application.Orders;
 
 public static class OrderStatus
 {
-    public const string Preorder = "preorder", Requested = "requested";
+    public const string Preorder = "preorder", Requested = "requested", Awaiting = "awaiting", Accepted = "accepted", Preparing = "preparing",
+        OnTheWay = "ontheway", Delivered = "delivered", Cancelled = "cancelled", Rejected = "rejected";
+
+    public static readonly string[] All = [Preorder, Requested, Awaiting, Accepted, Preparing, OnTheWay, Delivered, Cancelled, Rejected];
+}
+
+/// <summary>The order lifecycle. The database trigger enforces the same table, so a bug here can never write an illegal move.</summary>
+public static class OrderStateMachine
+{
+    public static readonly IReadOnlyDictionary<string, string[]> Moves = new Dictionary<string, string[]>
+    {
+        [OrderStatus.Preorder] = [OrderStatus.Requested, OrderStatus.Cancelled],              // requested = stock arrived
+        [OrderStatus.Requested] = [OrderStatus.Awaiting, OrderStatus.Accepted, OrderStatus.Rejected, OrderStatus.Cancelled],
+        [OrderStatus.Awaiting] = [OrderStatus.Requested, OrderStatus.Rejected, OrderStatus.Cancelled],   // back to requested once the special discount is decided
+        [OrderStatus.Accepted] = [OrderStatus.Preparing],
+        [OrderStatus.Preparing] = [OrderStatus.OnTheWay],
+        [OrderStatus.OnTheWay] = [OrderStatus.Delivered],
+        [OrderStatus.Delivered] = [],
+        [OrderStatus.Cancelled] = [],
+        [OrderStatus.Rejected] = []
+    };
+
+    public static bool CanMove(string from, string to) => Moves.TryGetValue(from, out var next) && next.Contains(to);
+
+    public static bool IsFinal(string status) => Moves.TryGetValue(status, out var next) && next.Length == 0;
+
+    /// <summary>A pharmacy may cancel only while nobody has accepted the order yet.</summary>
+    public static bool CanCancel(string status) => CanMove(status, OrderStatus.Cancelled);
+
+    /// <summary>Statuses where stock is held for the order: from placement until it goes out for delivery.</summary>
+    public static bool HoldsStock(string status) => status is OrderStatus.Requested or OrderStatus.Awaiting or OrderStatus.Accepted or OrderStatus.Preparing;
 }
 
 public static class PaymentMethod
@@ -52,7 +82,27 @@ public sealed record OrderPlan(PharmacyRef Pharmacy, bool PlacedByRep, string Pa
 
 public sealed record PlannedOrder(string Status, PriceBreakdown Price);
 
-public sealed record PharmacyRef(Guid Id, string Name, Guid? AreaId, bool Active);
+public sealed record PharmacyRef(Guid Id, string Name, Guid? AreaId, bool Active, Guid? UserId = null);
+
+public sealed record OrderSummary(
+    Guid Id, long OrderNo, string Status, string PaymentMethod, decimal Net, DateTimeOffset CreatedAt, Guid? ParentOrderId, bool PlacedByRep, int LineCount);
+
+public sealed record OrderPage(IReadOnlyList<OrderSummary> Items, int Total);
+
+/// <summary>One step of an order's timeline. ByPharmacy tells whether the pharmacy itself did it; staff names are not shown to the pharmacy.</summary>
+public sealed record TimelineEntry(string? FromStatus, string ToStatus, DateTimeOffset At, bool ByPharmacy, string? Reason);
+
+public sealed record TimelineRow(string? FromStatus, string ToStatus, DateTimeOffset At, Guid? ChangedBy, string? Reason);
+
+public sealed record OrderStatusChanged(Guid OrderId, long OrderNo, Guid PharmacyId, string From, string To, Guid? ChangedBy, string? Reason);
+
+/// <summary>Where status changes are announced. The default sends a notification to the pharmacy account; other listeners can be added without touching the order rules.</summary>
+public interface IOrderEvents
+{
+    Task PublishAsync(OrderStatusChanged e, CancellationToken ct = default);
+}
+
+public sealed record CancelOrderRequest(string? Reason);
 
 public sealed record SavedCartLine(Guid ProductId, int Qty);
 
@@ -75,6 +125,12 @@ public interface IOrderStore
     /// <summary>Saves every order, its lines and its first status-history row in one transaction. The main order comes first. False when an order with that id already exists (a replay that raced).</summary>
     Task<bool> PlaceAsync(IReadOnlyList<NewOrder> orders, CancellationToken ct = default);
     Task<Order?> GetOrderAsync(Guid id, CancellationToken ct = default);
+    Task<(IReadOnlyList<OrderSummary> Items, int Total)> ListOrdersAsync(Guid pharmacyId, string? status, int skip, int take, CancellationToken ct = default);
+    Task<IReadOnlyList<TimelineRow>> GetTimelineAsync(Guid orderId, CancellationToken ct = default);
+    /// <summary>Moves the order from one status to the next and writes the history row in one transaction. False when the order is no longer in the status it was read in (someone else moved it first).</summary>
+    Task<bool> TransitionAsync(Guid orderId, string from, string to, Guid? changedBy, string? reason, CancellationToken ct = default);
+    /// <summary>The account and language the pharmacy is told in.</summary>
+    Task<(Guid? UserId, string Locale)?> GetPharmacyRecipientAsync(Guid pharmacyId, CancellationToken ct = default);
     /// <summary>The pre-order parts split from this order.</summary>
     Task<IReadOnlyList<Order>> GetChildOrdersAsync(Guid parentId, CancellationToken ct = default);
 
@@ -103,9 +159,12 @@ public sealed record ReservationLine(Guid ProductId, int Qty);
 public interface IStockReservation
 {
     Task ReserveAsync(Guid orderId, IReadOnlyList<ReservationLine> lines, CancellationToken ct = default);
+    /// <summary>Gives the held stock back (cancelled or rejected order). Safe to call more than once.</summary>
+    Task ReleaseAsync(Guid orderId, CancellationToken ct = default);
 }
 
 public sealed class NoStockReservation : IStockReservation
 {
+    public Task ReleaseAsync(Guid orderId, CancellationToken ct = default) => Task.CompletedTask;
     public Task ReserveAsync(Guid orderId, IReadOnlyList<ReservationLine> lines, CancellationToken ct = default) => Task.CompletedTask;
 }

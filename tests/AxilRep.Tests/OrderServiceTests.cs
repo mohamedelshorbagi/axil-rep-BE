@@ -13,6 +13,7 @@ public class OrderServiceTests
     private readonly FakeStock _stock = new();
     private readonly FakePoints _points = new();
     private readonly RecordingReservation _reservation = new();
+    private readonly RecordingEvents _events = new();
     private readonly OrderService _svc;
     private readonly Guid _area = Guid.NewGuid();
     private readonly PharmacyRef _pharmacy;
@@ -20,8 +21,8 @@ public class OrderServiceTests
 
     public OrderServiceTests()
     {
-        _svc = new OrderService(_store, new PricingService(_pricing), _stock, _reservation, _points);
-        _pharmacy = new PharmacyRef(Guid.NewGuid(), "Al Amal", _area, true);
+        _svc = new OrderService(_store, new PricingService(_pricing), _stock, _reservation, _points, _events);
+        _pharmacy = new PharmacyRef(Guid.NewGuid(), "Al Amal", _area, true, _pharmacist.UserId);
         _store.Pharmacies.Add(_pharmacy);
         _store.PharmacyByUser[_pharmacist.UserId] = _pharmacy.Id;
     }
@@ -345,5 +346,167 @@ public class OrderServiceTests
         var cart = (await _svc.ReorderAsync(placed[0].Id, _pharmacist)).Value!;
         Assert.Equal(5, Assert.Single(cart.Lines).Qty);
         Assert.False(cart.Lines[0].PreOrder);
+    }
+
+    // ---------- tracking and cancelling ----------
+
+    private async Task<Order> PlaceOneAsync(params (Guid Id, int Qty)[] lines) =>
+        (await _svc.PlaceAsync(Own(PaymentMethod.Cash, lines), _pharmacist)).Value![0];
+
+    private static OrderCaller Staff(params string[] scopes) => new(Guid.NewGuid(), true, scopes);
+
+    [Fact]
+    public async Task The_pharmacy_lists_its_own_orders_newest_first_with_a_status_filter_and_paging()
+    {
+        var p = AddProduct();
+        var first = await PlaceOneAsync((p.Id, 1));
+        var second = await PlaceOneAsync((p.Id, 2));
+        await PlaceOneAsync((p.Id, 3));
+        await _svc.CancelAsync(first.Id, new CancelOrderRequest(null), _pharmacist);
+
+        var all = (await _svc.ListAsync(null, null, null, null, _pharmacist)).Value!;
+        Assert.Equal(3, all.Total);
+        Assert.Equal(3, all.Items.Count);
+        Assert.True(all.Items[0].CreatedAt >= all.Items[1].CreatedAt);
+        Assert.Equal(1, all.Items.Last().LineCount);
+
+        var cancelled = (await _svc.ListAsync(null, OrderStatus.Cancelled, null, null, _pharmacist)).Value!;
+        Assert.Equal([first.Id], cancelled.Items.Select(i => i.Id));
+        var paged = (await _svc.ListAsync(null, null, 1, 1, _pharmacist)).Value!;
+        Assert.Equal((3, 1), (paged.Total, paged.Items.Count));
+        Assert.Equal(AdminError.Invalid, (await _svc.ListAsync(null, "nonsense", null, null, _pharmacist)).Error);
+        Assert.Equal(OrderService.MaxPage, 100);
+        Assert.Contains(second.Id, all.Items.Select(i => i.Id));
+    }
+
+    [Fact]
+    public async Task A_list_never_shows_another_pharmacys_orders()
+    {
+        var p = AddProduct();
+        await PlaceOneAsync((p.Id, 1));
+        var other = new PharmacyRef(Guid.NewGuid(), "Other", _area, true);
+        _store.Pharmacies.Add(other);
+        var stranger = new OrderCaller(Guid.NewGuid(), false, []);
+        _store.PharmacyByUser[stranger.UserId] = other.Id;
+        Assert.Equal(0, (await _svc.ListAsync(null, null, null, null, stranger)).Value!.Total);
+        Assert.Equal(AdminError.Forbidden, (await _svc.ListAsync(_pharmacy.Id, null, null, null, stranger)).Error);
+        Assert.Equal(1, (await _svc.ListAsync(_pharmacy.Id, null, null, null, Staff("global"))).Value!.Total);
+        Assert.Equal(AdminError.Forbidden, (await _svc.ListAsync(_pharmacy.Id, null, null, null, Staff($"area:{Guid.NewGuid()}"))).Error);
+    }
+
+    [Fact]
+    public async Task A_pharmacy_cancels_a_requested_order_and_the_stock_is_released_and_the_timeline_shows_it()
+    {
+        var p = AddProduct();
+        var order = await PlaceOneAsync((p.Id, 2));
+        var r = await _svc.CancelAsync(order.Id, new CancelOrderRequest("  Ordered by mistake "), _pharmacist);
+        Assert.True(r.Succeeded, r.Message);
+        Assert.Equal(OrderStatus.Cancelled, r.Value!.Status);
+        Assert.Equal("Ordered by mistake", _store.CancelReasons[order.Id]);
+        Assert.Equal([order.Id], _reservation.Released);
+        var e = Assert.Single(_events.Published);
+        Assert.Equal((order.Id, "requested", "cancelled", _pharmacist.UserId), (e.OrderId, e.From, e.To, e.ChangedBy));
+
+        var timeline = (await _svc.TimelineAsync(order.Id, _pharmacist)).Value!;
+        Assert.Equal(["requested", "cancelled"], timeline.Select(t => t.ToStatus));
+        Assert.Null(timeline[0].FromStatus);
+        Assert.All(timeline, t => Assert.True(t.ByPharmacy));
+        Assert.Equal("Ordered by mistake", timeline[1].Reason);
+    }
+
+    [Fact]
+    public async Task Staff_actions_show_as_not_by_the_pharmacy_in_the_timeline()
+    {
+        var p = AddProduct();
+        var order = await PlaceOneAsync((p.Id, 1));
+        await _svc.CancelAsync(order.Id, new CancelOrderRequest(null), Staff("global"));
+        var timeline = (await _svc.TimelineAsync(order.Id, _pharmacist)).Value!;
+        Assert.True(timeline[0].ByPharmacy);
+        Assert.False(timeline[1].ByPharmacy);
+    }
+
+    [Theory]
+    [InlineData("accepted")]
+    [InlineData("preparing")]
+    [InlineData("ontheway")]
+    [InlineData("delivered")]
+    [InlineData("rejected")]
+    [InlineData("cancelled")]
+    public async Task An_order_that_is_accepted_or_later_cannot_be_cancelled(string status)
+    {
+        var p = AddProduct();
+        var order = await PlaceOneAsync((p.Id, 1));
+        var i = _store.Placed.FindIndex(o => o.Id == order.Id);
+        _store.Placed[i] = _store.Placed[i] with { Status = status };
+        var r = await _svc.CancelAsync(order.Id, new CancelOrderRequest(null), _pharmacist);
+        Assert.Equal(AdminError.Conflict, r.Error);
+        Assert.Equal(status, _store.Placed[i].Status);
+        Assert.Empty(_reservation.Released);
+        Assert.Empty(_events.Published);
+    }
+
+    [Fact]
+    public async Task A_pre_order_and_an_awaiting_order_can_be_cancelled()
+    {
+        var p = AddProduct(over: AvailabilityOverride.Unavailable);
+        var pre = await PlaceOneAsync((p.Id, 1));
+        Assert.Equal(OrderStatus.Preorder, pre.Status);
+        Assert.True((await _svc.CancelAsync(pre.Id, new CancelOrderRequest(null), _pharmacist)).Succeeded);
+
+        var q = AddProduct();
+        var awaiting = await PlaceOneAsync((q.Id, 1));
+        var i = _store.Placed.FindIndex(o => o.Id == awaiting.Id);
+        _store.Placed[i] = _store.Placed[i] with { Status = OrderStatus.Awaiting };
+        Assert.True((await _svc.CancelAsync(awaiting.Id, new CancelOrderRequest(null), _pharmacist)).Succeeded);
+    }
+
+    [Fact]
+    public async Task Cancelling_the_main_part_of_a_split_order_leaves_the_pre_order_part()
+    {
+        var a = AddProduct(code: "A");
+        var b = AddProduct(code: "B");
+        _stock.Levels[b.Id] = 0;
+        var placed = (await _svc.PlaceAsync(Own(PaymentMethod.Cash, (a.Id, 1), (b.Id, 1)), _pharmacist)).Value!;
+        await _svc.CancelAsync(placed[0].Id, new CancelOrderRequest(null), _pharmacist);
+        Assert.Equal(OrderStatus.Preorder, (await _svc.GetAsync(placed[1].Id, _pharmacist)).Value![0].Status);
+    }
+
+    [Fact]
+    public async Task Cancel_checks_who_asks_and_the_reason_length()
+    {
+        var p = AddProduct();
+        var order = await PlaceOneAsync((p.Id, 1));
+        var other = new PharmacyRef(Guid.NewGuid(), "Other", _area, true);
+        _store.Pharmacies.Add(other);
+        var stranger = new OrderCaller(Guid.NewGuid(), false, []);
+        _store.PharmacyByUser[stranger.UserId] = other.Id;
+        Assert.Equal(AdminError.NotFound, (await _svc.CancelAsync(order.Id, new CancelOrderRequest(null), stranger)).Error);
+        Assert.Equal(AdminError.NotFound, (await _svc.CancelAsync(Guid.NewGuid(), new CancelOrderRequest(null), _pharmacist)).Error);
+        Assert.Equal(AdminError.NotFound, (await _svc.TimelineAsync(order.Id, stranger)).Error);
+        Assert.Equal(AdminError.Invalid, (await _svc.CancelAsync(order.Id, new CancelOrderRequest(new string('x', 501)), _pharmacist)).Error);
+        Assert.Equal(OrderStatus.Requested, _store.Placed.Single(o => o.Id == order.Id).Status);
+    }
+
+    [Fact]
+    public async Task If_someone_else_moved_the_order_first_the_cancel_is_a_conflict_and_nothing_else_happens()
+    {
+        var p = AddProduct();
+        var order = await PlaceOneAsync((p.Id, 1));
+        _store.LoseNextTransition = true;
+        Assert.Equal(AdminError.Conflict, (await _svc.CancelAsync(order.Id, new CancelOrderRequest(null), _pharmacist)).Error);
+        Assert.Empty(_reservation.Released);
+        Assert.Empty(_events.Published);
+    }
+
+    [Fact]
+    public async Task A_failing_stock_release_or_notification_never_undoes_the_cancellation()
+    {
+        var p = AddProduct();
+        var order = await PlaceOneAsync((p.Id, 1));
+        _reservation.FailRelease = true;
+        _events.Fail = true;
+        var r = await _svc.CancelAsync(order.Id, new CancelOrderRequest(null), _pharmacist);
+        Assert.True(r.Succeeded);
+        Assert.Equal(OrderStatus.Cancelled, _store.Placed.Single(o => o.Id == order.Id).Status);
     }
 }

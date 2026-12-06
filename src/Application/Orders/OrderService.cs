@@ -6,7 +6,7 @@ using AxilRep.Application.Pricing;
 namespace AxilRep.Application.Orders;
 
 public sealed class OrderService(
-    IOrderStore store, PricingService pricing, IStockAvailability stock, IStockReservation reservation, IPointsBalance points)
+    IOrderStore store, PricingService pricing, IStockAvailability stock, IStockReservation reservation, IPointsBalance points, IOrderEvents events)
 {
     public const int MaxLines = 100, MaxQty = 10_000, MaxNote = 500, MaxSavedCarts = 50, MaxCartName = 80;
 
@@ -136,7 +136,7 @@ public sealed class OrderService(
     // ---------- access ----------
 
     /// <summary>A pharmacy account orders for its own pharmacy. Staff with the permission order for the pharmacy named in the request, inside their scope.</summary>
-    private async Task<AdminResult<PharmacyRef>> ResolvePharmacyAsync(Guid? requested, OrderCaller who, CancellationToken ct)
+    private async Task<AdminResult<PharmacyRef>> ResolvePharmacyAsync(Guid? requested, OrderCaller who, CancellationToken ct, bool requireActive = true)
     {
         var own = await store.GetPharmacyForUserAsync(who.UserId, ct);
         PharmacyRef? pharmacy;
@@ -152,7 +152,7 @@ public sealed class OrderService(
             pharmacy = own;
             if (pharmacy is null) return AdminResult<PharmacyRef>.Fail(AdminError.Forbidden, "Only a pharmacy account can order for itself; name a pharmacy to order on its behalf");
         }
-        return pharmacy.Active ? AdminResult<PharmacyRef>.Ok(pharmacy) : AdminResult<PharmacyRef>.Fail(AdminError.Invalid, "This pharmacy is not active");
+        return pharmacy.Active || !requireActive ? AdminResult<PharmacyRef>.Ok(pharmacy) : AdminResult<PharmacyRef>.Fail(AdminError.Invalid, "This pharmacy is not active");
     }
 
     private static bool InScope(PharmacyRef p, OrderCaller who) =>
@@ -176,6 +176,50 @@ public sealed class OrderService(
         var all = new List<Order> { order };
         all.AddRange(await store.GetChildOrdersAsync(order.Id, ct));
         return AdminResult<IReadOnlyList<Order>>.Ok(all);
+    }
+
+    // ---------- tracking and cancelling ----------
+
+    public const int MaxPage = 100, MaxReason = 500;
+
+    /// <summary>The pharmacy's orders, newest first. Staff with the permission name the pharmacy.</summary>
+    public async Task<AdminResult<OrderPage>> ListAsync(Guid? pharmacyId, string? status, int? skip, int? take, OrderCaller who, CancellationToken ct = default)
+    {
+        if (status is not null && !OrderStatus.All.Contains(status)) return AdminResult<OrderPage>.Fail(AdminError.Invalid, "Unknown status");
+        var p = await ResolvePharmacyAsync(pharmacyId, who, ct, requireActive: false);
+        if (!p.Succeeded) return AdminResult<OrderPage>.Fail(p.Error!.Value, p.Message!);
+        var (items, total) = await store.ListOrdersAsync(p.Value!.Id, status, Math.Max(0, skip ?? 0), Math.Clamp(take ?? 20, 1, MaxPage), ct);
+        return AdminResult<OrderPage>.Ok(new OrderPage(items, total));
+    }
+
+    public async Task<AdminResult<IReadOnlyList<TimelineEntry>>> TimelineAsync(Guid id, OrderCaller who, CancellationToken ct = default)
+    {
+        var order = await store.GetOrderAsync(id, ct);
+        var access = order is null ? null : await CanAccessPharmacyAsync(order.PharmacyId, who, ct);
+        if (order is null || access is not { Succeeded: true })
+            return AdminResult<IReadOnlyList<TimelineEntry>>.Fail(AdminError.NotFound, "Order not found");
+        var rows = await store.GetTimelineAsync(id, ct);
+        var pharmacyUser = (await store.GetPharmacyAsync(order.PharmacyId, ct))?.UserId;
+        return AdminResult<IReadOnlyList<TimelineEntry>>.Ok(rows.Select(r => new TimelineEntry(r.FromStatus, r.ToStatus, r.At, r.ChangedBy is not null && r.ChangedBy == pharmacyUser, r.Reason)).ToList());
+    }
+
+    /// <summary>Cancels one order, only while it is pre-order, requested or awaiting. Its held stock is released and the pharmacy is told if someone else cancelled it.</summary>
+    public async Task<AdminResult<Order>> CancelAsync(Guid id, CancelOrderRequest r, OrderCaller who, CancellationToken ct = default)
+    {
+        var order = await store.GetOrderAsync(id, ct);
+        if (order is null || !(await CanAccessPharmacyAsync(order.PharmacyId, who, ct)).Succeeded) return AdminResult<Order>.Fail(AdminError.NotFound, "Order not found");
+        var reason = string.IsNullOrWhiteSpace(r.Reason) ? null : r.Reason.Trim();
+        if ((reason?.Length ?? 0) > MaxReason) return AdminResult<Order>.Fail(AdminError.Invalid, $"The reason is limited to {MaxReason} characters");
+        if (!OrderStateMachine.CanCancel(order.Status))
+            return AdminResult<Order>.Fail(AdminError.Conflict, "An order can only be cancelled before it is accepted");
+        if (!await store.TransitionAsync(id, order.Status, OrderStatus.Cancelled, who.UserId, reason, ct))
+            return AdminResult<Order>.Fail(AdminError.Conflict, "The order changed while you were cancelling it. Refresh and check its status");
+
+        // what follows must never undo the cancellation: the order is already cancelled
+        try { await reservation.ReleaseAsync(id, ct); } catch (Exception ex) when (ex is not OperationCanceledException) { }
+        try { await events.PublishAsync(new OrderStatusChanged(id, order.OrderNo, order.PharmacyId, order.Status, OrderStatus.Cancelled, who.UserId, reason), ct); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { }
+        return AdminResult<Order>.Ok((await store.GetOrderAsync(id, ct))!);
     }
 
     // ---------- reorder ----------

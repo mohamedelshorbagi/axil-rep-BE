@@ -36,6 +36,15 @@ public static class OrderEndpoints
         // Returns the main order and, when part of the cart was out of stock, the pre-order part as a second order.
         g.MapPost("", async (PlaceOrderRequest r, OrderService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.PlaceAsync(r, Caller(me), ct)));
 
+        // the pharmacy's own orders, newest first; staff with the permission add ?pharmacyId=
+        g.MapGet("", async (Guid? pharmacyId, string? status, int? skip, int? take, OrderService svc, ClaimsPrincipal me, CancellationToken ct) =>
+            Result(await svc.ListAsync(pharmacyId, status, skip, take, Caller(me), ct)));
+
+        g.MapGet("/{id:guid}/timeline", async (Guid id, OrderService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.TimelineAsync(id, Caller(me), ct)));
+
+        // allowed only while the order is pre-order, requested or awaiting
+        g.MapPost("/{id:guid}/cancel", async (Guid id, CancelOrderRequest r, OrderService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.CancelAsync(id, r, Caller(me), ct)));
+
         g.MapGet("/{id:guid}", async (Guid id, OrderService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.GetAsync(id, Caller(me), ct)));
 
         g.MapPost("/{id:guid}/reorder", async (Guid id, OrderService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.ReorderAsync(id, Caller(me), ct)));

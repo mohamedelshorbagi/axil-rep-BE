@@ -49,7 +49,7 @@ None.
 | AXILR-56 | Pharmacy registration, matching, accept/reject | S2.3 | In Review |
 | AXILR-56 | Pharmacy registration, duplicate matching, accept/reject with SMS link | S3.1 | Backlog |
 | AXILR-60 | Order placement: server-side pricing, split pre-order, reservation, saved carts, reorder | S3.2 | In Review |
-| AXILR-63 | Order tracking, cancellation rules, issue reports, status events | S3.3 | Backlog |
+| AXILR-63 | Order tracking, cancellation rules, status events (issue reports waiting for a DB table, see notes) | S3.3 | In Review |
 | AXILR-65 | Order desk API | S4.1 | Backlog |
 | AXILR-67 | Special discount request/decision workflow | S4.2 | Backlog |
 | AXILR-69 | Delivery and check-in service | S4.3 | Backlog |
@@ -65,6 +65,13 @@ None.
 | AXILR-92 | Loyalty points ledger, supplier invoices and offers | S9.2 | Backlog |
 | AXILR-94 | Notification service (in-app, push, SMS) | S10.1 | In Review |
 | AXILR-96 | Offline sync endpoints and reports API | S10.2 | Backlog |
+
+## AXILR-63 notes
+- `GET /orders` (own orders, newest first, `status`/`skip`/`take`; staff add `pharmacyId`), `GET /orders/{id}/timeline`, `POST /orders/{id}/cancel`.
+- `OrderStateMachine` holds the lifecycle; a real-database test compares it with the V007 trigger for every pair of statuses.
+- Cancelling is allowed in pre-order, requested and awaiting only. The status change and its history row are one transaction guarded by the current status, so two people cannot both move an order. Stock release and the notification run after it and can never undo it.
+- Status events go through `IOrderEvents` (notification to the pharmacy account, in its language). A change the pharmacy made itself is not announced back to it.
+- Not done: issue reports need a table that is not in the DB repo; points refund on cancel waits for AXILR-118; the stock release is a no-op until AXILR-72.
 
 ## Next recommended tasks
 Foundation first, after the scaffold/stack approval and `dev` exist: the tasks of story S1.1 for this repo (AXILR-42 Authentication API and role/scope authorization), then the rest in story order. Respect dependencies: a DB schema task precedes its BE task, which precedes its client tasks.

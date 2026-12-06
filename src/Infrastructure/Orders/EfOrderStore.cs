@@ -10,10 +10,10 @@ namespace AxilRep.Infrastructure.Orders;
 public sealed class EfOrderStore(AxilDbContext db) : IOrderStore
 {
     public async Task<PharmacyRef?> GetPharmacyAsync(Guid id, CancellationToken ct = default) =>
-        await db.Pharmacies.AsNoTracking().Where(p => p.Id == id).Select(p => new PharmacyRef(p.Id, p.Name, p.AreaId, p.Active)).FirstOrDefaultAsync(ct);
+        await db.Pharmacies.AsNoTracking().Where(p => p.Id == id).Select(p => new PharmacyRef(p.Id, p.Name, p.AreaId, p.Active, p.AppUserId)).FirstOrDefaultAsync(ct);
 
     public async Task<PharmacyRef?> GetPharmacyForUserAsync(Guid userId, CancellationToken ct = default) =>
-        await db.Pharmacies.AsNoTracking().Where(p => p.AppUserId == userId).Select(p => new PharmacyRef(p.Id, p.Name, p.AreaId, p.Active)).FirstOrDefaultAsync(ct);
+        await db.Pharmacies.AsNoTracking().Where(p => p.AppUserId == userId).Select(p => new PharmacyRef(p.Id, p.Name, p.AreaId, p.Active, p.AppUserId)).FirstOrDefaultAsync(ct);
 
     public async Task<IReadOnlyList<Product>> GetProductsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default) =>
         (await db.Products.AsNoTracking().Where(p => ids.Contains(p.Id)).ToListAsync(ct)).Select(EfProductStore.ToProduct).ToList();
@@ -58,6 +58,44 @@ public sealed class EfOrderStore(AxilDbContext db) : IOrderStore
             db.ChangeTracker.Clear();
             return false;
         }
+    }
+
+    public async Task<(IReadOnlyList<OrderSummary> Items, int Total)> ListOrdersAsync(Guid pharmacyId, string? status, int skip, int take, CancellationToken ct = default)
+    {
+        var query = db.Orders.AsNoTracking().Where(o => o.PharmacyId == pharmacyId && (status == null || o.Status == status));
+        var total = await query.CountAsync(ct);
+        var items = await query.OrderByDescending(o => o.CreatedAt).ThenByDescending(o => o.OrderNo).Skip(skip).Take(take)
+            .Select(o => new OrderSummary(o.Id, o.OrderNo, o.Status, o.PaymentMethod, o.NetTotal, o.CreatedAt, o.ParentOrderId, o.PlacedByRep,
+                db.OrderLines.Count(l => l.OrderId == o.Id)))
+            .ToListAsync(ct);
+        return (items, total);
+    }
+
+    public async Task<IReadOnlyList<TimelineRow>> GetTimelineAsync(Guid orderId, CancellationToken ct = default) =>
+        await db.OrderStatusHistory.AsNoTracking().Where(h => h.OrderId == orderId).OrderBy(h => h.CreatedAt).ThenBy(h => h.FromStatus == null ? 0 : 1)
+            .Select(h => new TimelineRow(h.FromStatus, h.ToStatus, h.CreatedAt, h.ChangedBy, h.Reason)).ToListAsync(ct);
+
+    public async Task<bool> TransitionAsync(Guid orderId, string from, string to, Guid? changedBy, string? reason, CancellationToken ct = default)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        // the status check is part of the update, so two people moving the same order cannot both win
+        var moved = await db.Orders.Where(o => o.Id == orderId && o.Status == from)
+            .ExecuteUpdateAsync(u => u.SetProperty(o => o.Status, to).SetProperty(o => o.CancelReason, o => to == OrderStatus.Cancelled ? reason : o.CancelReason), ct);
+        if (moved == 0) return false;
+        db.OrderStatusHistory.Add(new OrderStatusHistoryRow { Id = Guid.NewGuid(), OrderId = orderId, FromStatus = from, ToStatus = to, ChangedBy = changedBy, Reason = reason });
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return true;
+    }
+
+    public async Task<(Guid? UserId, string Locale)?> GetPharmacyRecipientAsync(Guid pharmacyId, CancellationToken ct = default)
+    {
+        var r = await (from p in db.Pharmacies.AsNoTracking()
+                       where p.Id == pharmacyId
+                       join u in db.Users.AsNoTracking() on p.AppUserId equals u.Id into users
+                       from u in users.DefaultIfEmpty()
+                       select new { p.AppUserId, Locale = u != null ? u.Locale : "en" }).FirstOrDefaultAsync(ct);
+        return r is null ? null : (r.AppUserId, r.Locale);
     }
 
     public async Task<Order?> GetOrderAsync(Guid id, CancellationToken ct = default) => (await LoadAsync(db.Orders.Where(o => o.Id == id), ct)).FirstOrDefault();
