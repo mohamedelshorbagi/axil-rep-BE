@@ -2,7 +2,9 @@ using AxilRep.Application.Admin;
 using AxilRep.Application.Auth;
 using AxilRep.Application.Config;
 using AxilRep.Application.Catalog;
+using AxilRep.Application.Doctors;
 using AxilRep.Application.Fulfilment;
+using AxilRep.Infrastructure.Doctors;
 using AxilRep.Application.Inventory;
 using AxilRep.Infrastructure.Fulfilment;
 using AxilRep.Infrastructure.Inventory;
@@ -116,6 +118,8 @@ public static class DependencyInjection
         services.AddScoped<EfInventoryStore>();
         services.AddScoped<IFulfilmentStore, EfFulfilmentStore>();
         services.AddScoped<FulfilmentService>();
+        services.AddScoped<IDoctorStore, EfDoctorStore>();
+        services.AddScoped<DoctorService>();
         return services;
     }
 }

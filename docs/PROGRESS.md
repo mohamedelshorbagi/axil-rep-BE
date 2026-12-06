@@ -54,11 +54,11 @@ None.
 | AXILR-67 | Special discount request/decision workflow | S4.2 | Done |
 | AXILR-72 | Inventory service (stock, batches, holds, pre-order release) | S5.1 | Done |
 | AXILR-74 | Fulfilment API (prepare, short-pick, dispatch) | S5.2 | Done |
-| AXILR-162 | GET /fulfilment/delivery-reps (active sales_rep users; role to be confirmed) | S5.2 | In Review |
+| AXILR-162 | GET /fulfilment/delivery-reps (active sales_rep users; role to be confirmed) | S5.2 | Done |
 | AXILR-69 | Delivery and check-in service | S4.3 | Backlog |
 | AXILR-72 | Inventory service | S5.1 | Backlog |
 | AXILR-74 | Fulfilment API: prepare, short-pick, dispatch, sample issue | S5.2 | Backlog |
-| AXILR-77 | Doctors and territories API | S6.1 | Backlog |
+| AXILR-77 | Doctors and territories API | S6.1 | In Review |
 | AXILR-79 | Weekly plan | S6.2 | Backlog |
 | AXILR-81 | Visit service | S7.1 | Backlog |
 | AXILR-84 | Sample balances and deck library | S7.2 | Backlog |
@@ -111,3 +111,11 @@ None.
 
 ## Next recommended tasks
 Foundation first, after the scaffold/stack approval and `dev` exist: the tasks of story S1.1 for this repo (AXILR-42 Authentication API and role/scope authorization), then the rest in story order. Respect dependencies: a DB schema task precedes its BE task, which precedes its client tasks.
+
+## AXILR-77 notes
+- Module `doctors`. Permissions: `doctors.view` (a rep: sees only the doctors currently assigned to them) and `doctors.manage` (a manager: sees and changes the doctors of their area scopes; a global scope sees all). Both permissions still need DB seeds.
+- `GET /doctors` (search, areaId, specialtyId, classId, repId, unassigned, includeInactive, skip, take; page limit 100), `GET /doctors/{id}`, `GET /doctors/{id}/pharmacies`; manage only: `POST /doctors`, `PUT /doctors/{id}`, `POST` and `DELETE /doctors/{id}/pharmacies[/{pharmacyId}]`, `PUT /doctors/{id}/rep` (repId or null; moving keeps the history), `GET /doctors/{id}/assignments`, `GET` and `PUT /reps/{repId}/areas`.
+- Scope is applied in the service on every read and write. A doctor outside the caller's scope answers 404; a rep asking for other reps' doctors, unassigned ones or inactive ones still gets only their own. A manager cannot create or move a doctor into an area outside their scope (403). A doctor with no area is visible only to global managers.
+- Assignment, unassignment, pharmacy links and territory changes write an audit record in the same transaction; repeating a change writes nothing. Two people moving the same doctor take turns (row lock), tested against PostgreSQL.
+- Doctors are entered one by one (no bulk import). Change suggestions and approval are a separate task (G5/G8).
+- Not done here: DB permission seeds for `doctors.view` and `doctors.manage`.
