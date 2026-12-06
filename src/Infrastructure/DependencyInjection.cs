@@ -2,6 +2,8 @@ using AxilRep.Application.Admin;
 using AxilRep.Application.Auth;
 using AxilRep.Application.Config;
 using AxilRep.Application.Catalog;
+using AxilRep.Application.Inventory;
+using AxilRep.Infrastructure.Inventory;
 using AxilRep.Application.Orders;
 using AxilRep.Application.Registrations;
 using AxilRep.Infrastructure.Orders;
@@ -88,7 +90,6 @@ public static class DependencyInjection
         services.AddScoped<IProductStore, EfProductStore>();
         services.AddScoped<CatalogService>();
         // stock levels come from the inventory service (E5); until it exists nothing is known and every product counts as in stock
-        services.AddSingleton<IStockAvailability, NoStockAvailability>();
         var registration = config.GetSection(RegistrationOptions.SectionName).Get<RegistrationOptions>() ?? new RegistrationOptions();
         services.AddSingleton(registration);
         // documents go to local disk by default; the root is a path outside the application folder in production (AXILR-125 moves this to cloud storage)
@@ -99,13 +100,17 @@ public static class DependencyInjection
         services.AddScoped<IOrderStore, EfOrderStore>();
         // the points ledger (AXILR-118) and stock reservation (AXILR-72) replace these two when they exist; until then no points can be spent and nothing is reserved
         services.AddSingleton<IPointsBalance, NoPointsBalance>();
-        services.AddSingleton<IStockReservation, NoStockReservation>();
         services.AddScoped<IOrderEvents, NotificationOrderEvents>();
         services.AddScoped<OrderService>();
         services.AddScoped<OrderDeskService>();
         services.AddScoped<ISpecialDiscountStore, EfSpecialDiscountStore>();
         services.AddScoped<ISpecialDiscountEvents, NotificationSpecialDiscountEvents>();
         services.AddScoped<SpecialDiscountService>();
+        // stock: free units for the shop and order service, holds for open orders, and the warehouse's own service
+        services.AddScoped<IInventoryStore, EfInventoryStore>();
+        services.AddScoped<IStockAvailability, InventoryStockAvailability>();
+        services.AddScoped<IStockReservation, InventoryStockReservation>();
+        services.AddScoped<InventoryService>();
         return services;
     }
 }

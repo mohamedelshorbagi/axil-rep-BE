@@ -51,7 +51,8 @@ None.
 | AXILR-60 | Order placement: server-side pricing, split pre-order, reservation, saved carts, reorder | S3.2 | In Review |
 | AXILR-63 | Order tracking, cancellation rules, status events (issue reports waiting for a DB table, see notes) | S3.3 | In Review |
 | AXILR-65 | Order desk API | S4.1 | In Review |
-| AXILR-67 | Special discount request/decision workflow | S4.2 | In Review |
+| AXILR-67 | Special discount request/decision workflow | S4.2 | Done |
+| AXILR-72 | Inventory service (stock, batches, holds, pre-order release) | S5.1 | In Review |
 | AXILR-69 | Delivery and check-in service | S4.3 | Backlog |
 | AXILR-72 | Inventory service | S5.1 | Backlog |
 | AXILR-74 | Fulfilment API: prepare, short-pick, dispatch, sample issue | S5.2 | Backlog |
@@ -88,6 +89,15 @@ None.
 - The pharmacy gets an SMS (`special_discount.decided`, in its language); a failed SMS never undoes the decision.
 - Tested: service rules, API, and a real PostgreSQL run against the V008 guard trigger.
 - Needs from other repos (not done here): the permission `orders.special_discount.decide` in the DB seeds (waiting for the user's answer on the permission-seed PR).
+
+## AXILR-72 notes
+- Warehouse (module `warehouse`): `GET /inventory/stock` (search, lowOnly, skip, take), `GET /inventory/stock/{productId}`, `.../batches`, `GET /inventory/movements` need `inventory.view` or `inventory.manage`. `POST /inventory/receive|count|write-off` and `PUT /inventory/stock/{productId}/min-level` need `inventory.manage`.
+- Receive needs batch number, future expiry, units; the same batch number with another expiry is 409. Count and write-off need a note; a write-off cannot exceed the batch or the units other orders hold.
+- Holds: placing an order holds as much as is free (never more), resize/release follow cancel, reject and desk edits. Per-product advisory lock plus the V011 guard trigger make overselling impossible; a real-DB test races 20 orders for 10 units.
+- Receiving or counting stock up releases waiting pre-orders, oldest first, only when every line can be held in full (status preorder to requested, pharmacy notified best-effort). Failed audit or notification never undoes stock changes.
+- `InventoryStockAvailability` / `InventoryStockReservation` replace the no-op stock services: products with no batch now show 0 available (so the shop treats them as pre-order).
+- `IInventoryStore.IssueAsync` (earliest expiry first, expired batches skipped) is ready for AXILR-74 fulfilment; `ReturnInAsync` for returns.
+- Needs from other repos (not done here): permissions `inventory.view` and `inventory.manage` in the DB seeds.
 
 ## Next recommended tasks
 Foundation first, after the scaffold/stack approval and `dev` exist: the tasks of story S1.1 for this repo (AXILR-42 Authentication API and role/scope authorization), then the rest in story order. Respect dependencies: a DB schema task precedes its BE task, which precedes its client tasks.
