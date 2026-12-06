@@ -75,6 +75,22 @@ public class EfFulfilmentTests
     private static EfFulfilmentStore Fulfil(AxilDbContext db) => new(db, new EfInventoryStore(db, Clock));
 
     [PgFact]
+    public async Task Delivery_reps_are_the_active_sales_reps_by_name()
+    {
+        var t = Tag();
+        var on = Guid.NewGuid(); var off = Guid.NewGuid(); var other = Guid.NewGuid();
+        await ExecAsync($"""
+            INSERT INTO app_user (id, full_name, email, is_active) VALUES
+              ('{on}', 'Zed {t}', '{on:N}@t.com', true), ('{off}', 'Amr {t}', '{off:N}@t.com', false), ('{other}', 'Bob {t}', '{other:N}@t.com', true);
+            INSERT INTO user_role (user_id, role_id) SELECT u, r.id FROM (VALUES ('{on}'::uuid), ('{off}'::uuid)) v(u), role r WHERE r.code = 'sales_rep';
+            INSERT INTO user_role (user_id, role_id) SELECT '{other}', r.id FROM role r WHERE r.code = 'tele_sales';
+            """);
+        await using var db = NewDb();
+        var reps = (await new EfFulfilmentStore(db, new EfInventoryStore(db, Clock)).ListDeliveryRepsAsync()).Where(r => r.FullName.EndsWith(t)).ToList();
+        Assert.Equal(on, Assert.Single(reps).Id);
+    }
+
+    [PgFact]
     public async Task Dispatch_changes_status_assigns_the_rep_and_takes_stock_earliest_expiry_first()
     {
         var p = await ProductAsync(); var rep = await UserAsync();

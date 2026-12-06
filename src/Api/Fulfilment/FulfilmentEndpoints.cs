@@ -24,6 +24,8 @@ public static class FulfilmentEndpoints
 
     public static void MapFulfilmentEndpoints(this WebApplication app)
     {
+        app.MapGet("/fulfilment/delivery-reps", async (FulfilmentService svc, CancellationToken ct) => Results.Ok(await svc.DeliveryRepsAsync(ct)))
+            .WithTags("Fulfilment").RequireAuthorization($"perm:{Manage}").RequireModule(Module);
         var g = app.MapGroup("/fulfilment/orders").WithTags("Fulfilment").RequireAuthorization($"perm:{Manage}").RequireModule(Module);
 
         g.MapGet("", async (string? status, int? skip, int? take, FulfilmentService svc, CancellationToken ct) => Result(await svc.QueueAsync(status, skip, take, ct)));
