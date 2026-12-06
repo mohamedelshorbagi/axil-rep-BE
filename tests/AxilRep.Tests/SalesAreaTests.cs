@@ -242,7 +242,7 @@ public class EfSalesAreaTests
     private static string Conn => Environment.GetEnvironmentVariable(PgFactAttribute.EnvVar)!;
     private static AxilDbContext NewDb() => new(new DbContextOptionsBuilder<AxilDbContext>().UseNpgsql(Conn).Options);
     private static string Tag() => Guid.NewGuid().ToString("N")[..8];
-    private static AuditRecord Audit(string a) => new(null, a, "pharmacy", null);
+    private static AuditRecord Audit(string a, string? entity = null) => new(null, a, "pharmacy", entity);
 
     private static async Task ExecAsync(string sql)
     {
@@ -280,14 +280,14 @@ public class EfSalesAreaTests
 
         var ph = await PharmacyAsync();
         await using var db3 = NewDb(); var s3 = new EfSalesAreaStore(db3);
-        await s3.SetPharmacySalesAreaAsync(ph, id, Audit("pharmacy.sales_area"));
-        await s3.SetPharmacySalesAreaAsync(ph, other, Audit("pharmacy.sales_area"));
+        await s3.SetPharmacySalesAreaAsync(ph, id, Audit("pharmacy.sales_area", ph.ToString()));
+        await s3.SetPharmacySalesAreaAsync(ph, other, Audit("pharmacy.sales_area", ph.ToString()));
         Assert.Equal(other, await s3.GetPharmacySalesAreaAsync(ph));
         Assert.Equal(0, (await s3.GetAreaAsync(id!.Value))!.PharmacyCount);
         Assert.Equal(1, (await s3.GetAreaAsync(other!.Value))!.PharmacyCount);
-        await s3.SetPharmacySalesAreaAsync(ph, null, Audit("pharmacy.sales_area"));
+        await s3.SetPharmacySalesAreaAsync(ph, null, Audit("pharmacy.sales_area", ph.ToString()));
         Assert.Null(await s3.GetPharmacySalesAreaAsync(ph));
-        Assert.Equal(3, await db3.AuditLog.CountAsync(a => a.Action == "pharmacy.sales_area" && a.EntityId == null));
+        Assert.Equal(3, await db3.AuditLog.CountAsync(a => a.Action == "pharmacy.sales_area" && a.EntityId == ph.ToString()));
     }
 
     [PgFact]
