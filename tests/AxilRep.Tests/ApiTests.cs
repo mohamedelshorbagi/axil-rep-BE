@@ -95,6 +95,15 @@ public class ApiTests : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync("/health")).StatusCode);
 
     [Fact]
+    public async Task Live_is_open_and_ready_says_why_when_the_database_cannot_be_reached()
+    {
+        Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync("/health/live")).StatusCode);
+        var ready = await _client.GetAsync("/health/ready");                 // the test factory points at a database that does not exist
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, ready.StatusCode);
+        Assert.Contains("database_unreachable", await ready.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public async Task OpenApi_document_is_published()
     {
         var r = await _client.GetAsync("/openapi/v1.json");

@@ -1,0 +1,68 @@
+# Example for ONE company: PostgreSQL, the database runner (migrate + seed + first administrator) and the API.
+#   cp deploy/env.example .env      # then edit .env
+#   docker compose -f deploy/docker-compose.example.yml --env-file .env up -d
+# Images: build axil-rep-be from this repository (docker build -t axil-rep-be .) and axil-rep-db from the axil-rep-DB repository (docs/UPGRADE.md there).
+# Put a reverse proxy with TLS in front of port 8080 for anything beyond a trial; set HOSTING_TRUST_FORWARDED_HEADERS=true when you do.
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # runs once and exits: applies the migrations, seeds the reference data, creates the first administrator (only while there is no user)
+  db-runner:
+    image: axil-rep-db
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      FLYWAY_URL: jdbc:postgresql://db:5432/${DB_NAME}
+      FLYWAY_USER: ${DB_USER}
+      FLYWAY_PASSWORD: ${DB_PASSWORD}
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      ADMIN_NAME: ${ADMIN_NAME}
+      ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH}
+      COMPANY_NAME: ${COMPANY_NAME:-}
+      DEFAULT_LOCALE: ${DEFAULT_LOCALE:-}
+    restart: "no"
+
+  api:
+    image: axil-rep-be
+    depends_on:
+      db-runner:
+        condition: service_completed_successfully
+    ports:
+      - "8080:8080"
+    environment:
+      ConnectionStrings__Default: Host=db;Port=5432;Database=${DB_NAME};Username=${DB_USER};Password=${DB_PASSWORD}
+      Auth__JwtKey: ${JWT_KEY}
+      Auth__PublicBaseUrl: ${PUBLIC_BASE_URL}
+      Sms__Provider: ${SMS_PROVIDER:-log}
+      Push__Provider: ${PUSH_PROVIDER:-log}
+      Push__Fcm__CredentialsJson: ${FCM_CREDENTIALS_JSON:-}
+      Maps__Provider: ${MAPS_PROVIDER:-none}
+      Maps__ApiKey: ${MAPS_API_KEY:-}
+      Hosting__TrustForwardedHeaders: ${HOSTING_TRUST_FORWARDED_HEADERS:-false}
+    volumes:
+      - files:/var/lib/axil-rep/files
+    healthcheck:
+      # the runtime image has no curl: a plain TCP request from bash
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health/ready HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+    restart: unless-stopped
+
+volumes:
+  dbdata:
+  files:
