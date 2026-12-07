@@ -8,6 +8,8 @@ using AxilRep.Api.Marketing;
 using AxilRep.Api.Notifications;
 using AxilRep.Api.Returns;
 using AxilRep.Api.Targets;
+using AxilRep.Api.Points;
+using AxilRep.Api.Offers;
 using AxilRep.Api.SalesAreas;
 using AxilRep.Api.Pricing;
 using AxilRep.Api.Doctors;
@@ -85,6 +87,8 @@ app.MapSalesAreaEndpoints();
 app.MapMarketingEndpoints();
 app.MapReturnEndpoints();
 app.MapTargetEndpoints();
+app.MapPointsEndpoints();
+app.MapOfferEndpoints();
 
 app.Run();
 
