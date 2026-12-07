@@ -256,3 +256,11 @@ Foundation first, after the scaffold/stack approval and `dev` exist: the tasks o
 - Retention: expiry = created + `retention.files_years` (default 2). `FileRetentionWorker` (every `Files:RetentionIntervalMinutes`, default 360, 0 = off) removes the stored object past expiry and sets `purged_at`; the row stays.
 - Not done: S3-compatible adapter (only `local`); virus scan; area scoping of reads.
 - Tests: `FileStorageTests` (20, incl. a real-DB store test). Full suite 828 passing.
+
+## AXILR-81 - Visit service
+- Module `visits`. Rep (`field.rep`): `POST /visits` (check-in; 201 new, 200 with the stored visit when the same `clientVisitId` is sent again), `PUT /visits/{id}/report`, `POST /visits/{id}/samples`, `POST /visits/{id}/voice-notes`, `POST /visits/{id}/complete`. Rep or supervisor (`field.rep` / `field.manage`): `GET /visits` (status, repId, doctorId, pharmacyId, from, to, flagged, paging; a rep sees their own, a supervisor the visits of doctors and pharmacies in their areas) and `GET /visits/{id}` (visit, report, samples, voice notes).
+- Check-in: the rep must hold the doctor (open assignment) or work with the pharmacy (their area or one of their doctors' pharmacies). The server measures the distance (haversine) against the doctor's clinic or the pharmacy position and the zone `gps.medical_visit_radius_m` (default 200 m, ASSUMED, per company). Outside the zone a reason is required and the visit is flagged (`within_zone` false); `mockLocation` is stored and flagged. A place with no saved position is stored without a distance and not flagged. A planned visit (`planItemId`) must be the rep's own for that place and is fulfilled once.
+- Samples: add-only per visit (a product once); each line is a `visit` movement off the rep's balance, in one transaction, refused below zero. Completing with samples needs the receiver's signature file; completing locks the visit (report and samples); a voice note may still arrive late.
+- Files: audio is a `visit_voice_note` file and the signature a `visit_signature` file, uploaded by the rep through `POST /files` and unused (the kinds in AXILR-125 were corrected to these names).
+- Not done: speech-to-text (V2); photos stay with AXILR-129; no web push or SMS to the supervisor on a flagged visit.
+- Tests: `VisitTests` (17, incl. two real-DB flows). Full suite 845 passing.
