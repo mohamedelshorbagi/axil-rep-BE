@@ -58,7 +58,9 @@ using AxilRep.Infrastructure.SalesAreas;
 using AxilRep.Infrastructure.Pricing;
 using AxilRep.Infrastructure.Persistence;
 using AxilRep.Application.Files;
+using AxilRep.Application.Deliveries;
 using AxilRep.Application.Visits;
+using AxilRep.Infrastructure.Deliveries;
 using AxilRep.Infrastructure.Visits;
 using AxilRep.Infrastructure.Files;
 using AxilRep.Infrastructure.Sms;
@@ -135,6 +137,8 @@ public static class DependencyInjection
         services.AddScoped<FileService>();
         services.AddScoped<IVisitStore, EfVisitStore>();
         services.AddScoped<VisitService>();
+        services.AddScoped<IDeliveryStore, EfDeliveryStore>();
+        services.AddScoped<DeliveryService>();
         services.AddHostedService<FileRetentionWorker>();
         services.AddScoped<ISmsMessageStore, EfSmsMessageStore>();
         services.AddScoped<SmsService>();
