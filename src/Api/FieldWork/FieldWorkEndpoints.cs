@@ -11,7 +11,7 @@ public static class FieldWorkEndpoints
 {
     public const string Rep = "field.rep", Manage = "field.manage";
 
-    private static FieldCaller Caller(ClaimsPrincipal u) => new(
+    internal static FieldCaller Caller(ClaimsPrincipal u) => new(
         Guid.TryParse(u.FindFirstValue("sub"), out var id) ? id : Guid.Empty, u.HasClaim("permission", Rep), u.HasClaim("permission", Manage), u.HasClaim("permission", Manage),
         u.FindAll(JwtTokenIssuer.ScopeClaim).Select(c => c.Value).ToList());
 

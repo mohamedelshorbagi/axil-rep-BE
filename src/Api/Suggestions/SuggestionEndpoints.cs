@@ -11,7 +11,7 @@ public static class SuggestionEndpoints
 {
     public const string Propose = "master_data.suggest", Review = "master_data.review";
 
-    private static SugCaller Caller(ClaimsPrincipal u) => new(
+    internal static SugCaller Caller(ClaimsPrincipal u) => new(
         Guid.TryParse(u.FindFirstValue("sub"), out var id) ? id : Guid.Empty, u.HasClaim("permission", Propose), u.HasClaim("permission", Review),
         u.FindAll(JwtTokenIssuer.ScopeClaim).Select(c => c.Value).ToList());
 
