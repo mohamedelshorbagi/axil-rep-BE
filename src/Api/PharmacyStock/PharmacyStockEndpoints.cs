@@ -11,7 +11,7 @@ public static class PharmacyStockEndpoints
 {
     public const string Record = "pharmacy_stock.record", View = "pharmacy_stock.view";
 
-    private static StockCaller Caller(ClaimsPrincipal u) => new(
+    internal static StockCaller Caller(ClaimsPrincipal u) => new(
         Guid.TryParse(u.FindFirstValue("sub"), out var id) ? id : Guid.Empty, u.HasClaim("permission", Record), u.HasClaim("permission", View),
         u.FindAll(JwtTokenIssuer.ScopeClaim).Select(c => c.Value).ToList());
 
