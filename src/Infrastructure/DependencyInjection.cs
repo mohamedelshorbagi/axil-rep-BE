@@ -57,6 +57,8 @@ using AxilRep.Infrastructure.PharmacyStock;
 using AxilRep.Infrastructure.SalesAreas;
 using AxilRep.Infrastructure.Pricing;
 using AxilRep.Infrastructure.Persistence;
+using AxilRep.Application.Files;
+using AxilRep.Infrastructure.Files;
 using AxilRep.Infrastructure.Sms;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -122,6 +124,14 @@ public static class DependencyInjection
             throw new InvalidOperationException("ConnectionStrings:Default must be set to the company's PostgreSQL connection string.");
         services.AddDbContext<AxilDbContext>(o => o.UseNpgsql(connection));
         services.AddScoped<IAuthStore, EfAuthStore>();
+        var fileOptions = config.GetSection(FileStorageOptions.SectionName).Get<FileStorageOptions>() ?? new FileStorageOptions();
+        if (!string.Equals(fileOptions.Provider, "local", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"Unknown file storage provider '{fileOptions.Provider}'. Set Files:Provider to a supported provider (local).");
+        services.AddSingleton(fileOptions);
+        services.AddSingleton<IFileBlobStore, LocalFileBlobStore>();
+        services.AddScoped<IFileStore, EfFileStore>();
+        services.AddScoped<FileService>();
+        services.AddHostedService<FileRetentionWorker>();
         services.AddScoped<ISmsMessageStore, EfSmsMessageStore>();
         services.AddScoped<SmsService>();
         services.AddScoped<ICompanyConfigStore, EfCompanyConfigStore>();

@@ -247,3 +247,12 @@ Foundation first, after the scaffold/stack approval and `dev` exist: the tasks o
 - Endpoints: `GET /orders/{id}/print`, `GET /desk/orders/{id}/print`, `GET /fulfilment/orders/{id}/print` (all `?lang=ar|en`), and `format=html` (+`lang`) on the five reports.
 - Not done: server-side PDF. A PDF with correct Arabic shaping needs a library that is not approved; the browser's print-to-PDF of these pages covers it meanwhile.
 - Tests: `PrintDocumentsTests` (11). Full suite 808 passing.
+
+## AXILR-125 - File storage service with retention
+- `POST /files` (multipart: `kind`, one `file`; any signed-in user) stores the bytes through `IFileBlobStore` (local disk under `Files:Root`, no new packages) and records the file in `stored_file` (AXILR-124). `GET /files/{id}` returns the record, `GET /files/{id}/content` the bytes (`nosniff`, CSP `default-src 'none'; sandbox`).
+- A file is uploaded under its uploader (owner id = uploader) and then linked by the feature that uses it (expense receipt, invoice, deck version, visit photo ...), which already checks the file is unused.
+- Kinds: `expense_receipt`, `marketing_receipt`, `supplier_invoice`, `deck_version`, `visit_photo`, `visit_voice`, `delivery_pod`. Accepted types: JPEG, PNG, WebP, PDF, common audio, PPTX (never SVG or HTML). Limit `Files:MaxBytes` (10 MB default).
+- Read access: the uploader, or the holders of the permission of that kind (expenses.approve, points.manage, pharmacy_stock.view / field.manage, fulfilment.manage / orders.desk ...); decks are readable by any signed-in user. Not scoped by area yet.
+- Retention: expiry = created + `retention.files_years` (default 2). `FileRetentionWorker` (every `Files:RetentionIntervalMinutes`, default 360, 0 = off) removes the stored object past expiry and sets `purged_at`; the row stays.
+- Not done: S3-compatible adapter (only `local`); virus scan; area scoping of reads.
+- Tests: `FileStorageTests` (20, incl. a real-DB store test). Full suite 828 passing.
