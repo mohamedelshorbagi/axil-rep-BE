@@ -2,7 +2,9 @@ using System.Security.Claims;
 using AxilRep.Api.Admin;
 using AxilRep.Api.Auth;
 using AxilRep.Application.Admin;
+using AxilRep.Api.Print;
 using AxilRep.Application.Orders;
+using AxilRep.Application.Print;
 
 namespace AxilRep.Api.Orders;
 
@@ -57,6 +59,10 @@ public static class OrderEndpoints
         // allowed only while the order is pre-order, requested or awaiting
         g.MapPost("/{id:guid}/cancel", async (Guid id, CancelOrderRequest r, OrderService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.CancelAsync(id, r, Caller(me), ct)));
 
+        // a printable page of the order (invoice style); lang=ar or en, default is the company's language
+        g.MapGet("/{id:guid}/print", async (Guid id, string? lang, PrintService svc, ClaimsPrincipal me, HttpContext h, CancellationToken ct) =>
+            PrintResults.Of(h, await svc.OrderAsync(id, lang, Caller(me), ct)));
+
         g.MapGet("/{id:guid}", async (Guid id, OrderService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.GetAsync(id, Caller(me), ct)));
 
         g.MapPost("/{id:guid}/reorder", async (Guid id, OrderService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.ReorderAsync(id, Caller(me), ct)));
@@ -69,6 +75,8 @@ public static class OrderEndpoints
         app.MapGroup("/desk/on-behalf").WithTags("Order desk").RequireAuthorization($"perm:{Desk}").RequireModule(Module)
             .MapGet("", async (DateTimeOffset? from, DateTimeOffset? to, Guid? actorId, Guid? pharmacyId, int? skip, int? take, OnBehalfService svc, ClaimsPrincipal me, CancellationToken ct) =>
                 Result(await svc.ListAsync(new OnBehalfQuery(from, to, actorId, pharmacyId, skip ?? 0, take ?? 20), DeskWho(me), ct)));
+        desk.MapGet("/{id:guid}/print", async (Guid id, string? lang, PrintService svc, ClaimsPrincipal me, HttpContext h, CancellationToken ct) =>
+            PrintResults.Of(h, await svc.DeskOrderAsync(id, lang, DeskWho(me), ct)));
         desk.MapGet("/{id:guid}", async (Guid id, OrderDeskService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.GetAsync(id, DeskWho(me), ct)));
         desk.MapPut("/{id:guid}/quantities", async (Guid id, EditQuantitiesRequest r, OrderDeskService svc, ClaimsPrincipal me, CancellationToken ct) =>
             Result(await svc.EditQuantitiesAsync(id, r, DeskWho(me), ct)));
