@@ -58,6 +58,8 @@ using AxilRep.Infrastructure.SalesAreas;
 using AxilRep.Infrastructure.Pricing;
 using AxilRep.Infrastructure.Persistence;
 using AxilRep.Application.Files;
+using AxilRep.Application.Visits;
+using AxilRep.Infrastructure.Visits;
 using AxilRep.Infrastructure.Files;
 using AxilRep.Infrastructure.Sms;
 using Microsoft.EntityFrameworkCore;
@@ -131,6 +133,8 @@ public static class DependencyInjection
         services.AddSingleton<IFileBlobStore, LocalFileBlobStore>();
         services.AddScoped<IFileStore, EfFileStore>();
         services.AddScoped<FileService>();
+        services.AddScoped<IVisitStore, EfVisitStore>();
+        services.AddScoped<VisitService>();
         services.AddHostedService<FileRetentionWorker>();
         services.AddScoped<ISmsMessageStore, EfSmsMessageStore>();
         services.AddScoped<SmsService>();

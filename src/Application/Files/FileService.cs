@@ -17,7 +17,8 @@ public sealed class FileService(IFileStore store, IFileBlobStore blobs, FileStor
         ["supplier_invoice"] = ["points.manage"],
         ["deck_version"] = null,
         ["visit_photo"] = ["pharmacy_stock.view", "field.manage"],
-        ["visit_voice"] = ["field.manage"],
+        ["visit_voice_note"] = ["field.manage"],
+        ["visit_signature"] = ["field.manage"],
         ["delivery_pod"] = ["fulfilment.manage", "orders.desk"],
     };
 
