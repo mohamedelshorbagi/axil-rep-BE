@@ -1,0 +1,11 @@
+**/bin/
+**/obj/
+.git/
+.gitignore
+tests/
+docs/
+deploy/
+*.md
+*.txt
+.env
+.env.*

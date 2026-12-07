@@ -2,6 +2,7 @@ using System.Threading.RateLimiting;
 using AxilRep.Api.Admin;
 using AxilRep.Api.Auth;
 using AxilRep.Api.Config;
+using AxilRep.Api.Health;
 using AxilRep.Api.Catalog;
 using AxilRep.Api.MasterData;
 using AxilRep.Api.Marketing;
@@ -30,6 +31,7 @@ using AxilRep.Application.Registrations;
 using AxilRep.Application.Auth;
 using AxilRep.Infrastructure;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.IdentityModel.Tokens;
 
@@ -71,12 +73,22 @@ builder.Services.AddOpenApi();
 
 var app = builder.Build();
 
+// Behind a reverse proxy the client address (audit log, rate limits) is in X-Forwarded-For. Only trust it when the deployment says a proxy is in front.
+if (builder.Configuration.GetValue<bool>("Hosting:TrustForwardedHeaders"))
+{
+    var forwarded = new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto };
+    forwarded.KnownIPNetworks.Clear();
+    forwarded.KnownProxies.Clear();
+    app.UseForwardedHeaders(forwarded);
+}
+
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapOpenApi();
 app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
+app.MapHealthEndpoints();
 app.MapAuthEndpoints();
 app.MapConfigEndpoints();
 app.MapNotificationEndpoints();
