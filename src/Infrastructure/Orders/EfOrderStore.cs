@@ -34,6 +34,12 @@ public sealed class EfOrderStore(AxilDbContext db) : IOrderStore
                     CashDiscountAmount = o.Price.CashDiscount, PointsUsed = o.Price.PointsUsed, PointsValue = o.Price.PointsValue, NetTotal = o.Price.Net
                 });
                 await db.SaveChangesAsync(ct);
+                // points the order spends leave the ledger in the same transaction; the database refuses a balance below zero
+                if (o.Price.PointsUsed > 0)
+                    await db.Database.ExecuteSqlAsync($"""
+                        INSERT INTO points_ledger (pharmacy_id, type, points, ref_type, ref_id, user_id, note)
+                        VALUES ({o.PharmacyId}, 'redeem', {-o.Price.PointsUsed}, 'order', {o.Id}, {o.PlacedBy}, 'Redeemed at checkout')
+                        """, ct);
             }
             foreach (var o in orders)
             {
