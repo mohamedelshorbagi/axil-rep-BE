@@ -13,6 +13,7 @@ using AxilRep.Api.Offers;
 using AxilRep.Api.Samples;
 using AxilRep.Api.Decks;
 using AxilRep.Api.FieldWork;
+using AxilRep.Api.Forecast;
 using AxilRep.Api.Suggestions;
 using AxilRep.Api.PharmacyStock;
 using AxilRep.Api.SalesAreas;
@@ -98,6 +99,7 @@ app.MapSampleEndpoints();
 app.MapDeckEndpoints();
 app.MapPharmacyStockEndpoints();
 app.MapFieldWorkEndpoints();
+app.MapForecastEndpoints();
 app.MapSuggestionEndpoints();
 
 app.Run();
