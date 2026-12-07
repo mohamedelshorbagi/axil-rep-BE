@@ -22,11 +22,11 @@ public sealed record PermissionInfo(string Code, string Description);
 /// <summary>Who did what, to what. The store fills before/after for changes it can read.</summary>
 public sealed record AuditRecord(
     Guid? ActorUserId, string Action, string EntityType, string? EntityId,
-    string? BeforeJson = null, string? AfterJson = null, string? Ip = null, string? CorrelationId = null);
+    string? BeforeJson = null, string? AfterJson = null, string? Ip = null, string? CorrelationId = null, Guid? OnBehalfOfUserId = null);
 
 public sealed record AuditEntry(
     long Id, DateTimeOffset OccurredAt, Guid? ActorUserId, string? ActorName, string Action, string EntityType, string? EntityId,
-    string? BeforeJson, string? AfterJson, string? Ip);
+    string? BeforeJson, string? AfterJson, string? Ip, Guid? OnBehalfOfUserId = null);
 
 public sealed record AuditQuery(
     string? EntityType = null, string? EntityId = null, Guid? ActorUserId = null, string? Action = null,

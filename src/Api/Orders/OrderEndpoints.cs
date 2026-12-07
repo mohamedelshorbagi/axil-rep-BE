@@ -41,7 +41,7 @@ public static class OrderEndpoints
         g.MapPost("/quote", async (PlaceOrderRequest r, OrderService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.QuoteAsync(r, Caller(me), ct)));
 
         // Returns the main order and, when part of the cart was out of stock, the pre-order part as a second order.
-        g.MapPost("", async (PlaceOrderRequest r, OrderService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.PlaceAsync(r, Caller(me), ct)));
+        g.MapPost("", async (PlaceOrderRequest r, OrderService svc, ClaimsPrincipal me, HttpContext h, CancellationToken ct) => Result(await svc.PlaceAsync(r, Caller(me), ct, h.Connection.RemoteIpAddress?.ToString())));
 
         // the pharmacy's own orders, newest first; staff with the permission add ?pharmacyId=
         g.MapGet("", async (Guid? pharmacyId, string? status, int? skip, int? take, OrderService svc, ClaimsPrincipal me, CancellationToken ct) =>
@@ -66,6 +66,9 @@ public static class OrderEndpoints
 
         desk.MapGet("", async (string? status, Guid? pharmacyId, Guid? areaId, long? orderNo, int? skip, int? take, OrderDeskService svc, ClaimsPrincipal me, CancellationToken ct) =>
             Result(await svc.ListAsync(status, pharmacyId, areaId, orderNo, skip, take, DeskWho(me), ct)));
+        app.MapGroup("/desk/on-behalf").WithTags("Order desk").RequireAuthorization($"perm:{Desk}").RequireModule(Module)
+            .MapGet("", async (DateTimeOffset? from, DateTimeOffset? to, Guid? actorId, Guid? pharmacyId, int? skip, int? take, OnBehalfService svc, ClaimsPrincipal me, CancellationToken ct) =>
+                Result(await svc.ListAsync(new OnBehalfQuery(from, to, actorId, pharmacyId, skip ?? 0, take ?? 20), DeskWho(me), ct)));
         desk.MapGet("/{id:guid}", async (Guid id, OrderDeskService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.GetAsync(id, DeskWho(me), ct)));
         desk.MapPut("/{id:guid}/quantities", async (Guid id, EditQuantitiesRequest r, OrderDeskService svc, ClaimsPrincipal me, CancellationToken ct) =>
             Result(await svc.EditQuantitiesAsync(id, r, DeskWho(me), ct)));

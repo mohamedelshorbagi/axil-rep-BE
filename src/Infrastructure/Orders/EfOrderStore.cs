@@ -1,4 +1,5 @@
 using AxilRep.Application.Catalog;
+using AxilRep.Infrastructure.Admin;
 using AxilRep.Application.Orders;
 using AxilRep.Infrastructure.Catalog;
 using AxilRep.Infrastructure.Persistence;
@@ -33,6 +34,7 @@ public sealed class EfOrderStore(AxilDbContext db) : IOrderStore
                     GrossTotal = o.Price.Gross, ProductDiscountTotal = o.Price.ProductDiscount, CashDiscountPct = o.Price.CashDiscountPct,
                     CashDiscountAmount = o.Price.CashDiscount, PointsUsed = o.Price.PointsUsed, PointsValue = o.Price.PointsValue, NetTotal = o.Price.Net
                 });
+                if (o.Audit is not null) db.AuditLog.Add(EfAdminStore.ToRow(o.Audit));
                 await db.SaveChangesAsync(ct);
                 // points the order spends leave the ledger in the same transaction; the database refuses a balance below zero
                 if (o.Price.PointsUsed > 0)

@@ -46,6 +46,7 @@ using AxilRep.Infrastructure.Offers;
 using AxilRep.Infrastructure.Samples;
 using AxilRep.Infrastructure.Decks;
 using AxilRep.Infrastructure.FieldWork;
+using AxilRep.Infrastructure.OnBehalf;
 using AxilRep.Infrastructure.Reports;
 using AxilRep.Infrastructure.Sync;
 using AxilRep.Infrastructure.Forecast;
@@ -148,6 +149,8 @@ public static class DependencyInjection
         services.AddScoped<PharmacyStockService>();
         services.AddScoped<IFieldWorkStore, EfFieldWorkStore>();
         services.AddScoped<FieldWorkService>();
+        services.AddScoped<IOnBehalfStore, EfOnBehalfStore>();
+        services.AddScoped<OnBehalfService>();
         services.AddScoped<ISyncStore, EfSyncStore>();
         services.AddScoped<SyncService>();
         services.AddScoped<IReportStore, EfReportStore>();

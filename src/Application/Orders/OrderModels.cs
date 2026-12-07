@@ -75,7 +75,7 @@ public sealed record Order(
 /// <summary>An order to insert. Ids are made by the service so the pre-order part can point at the main order.</summary>
 public sealed record NewOrder(
     Guid Id, Guid PharmacyId, Guid? PlacedBy, bool PlacedByRep, Guid? ParentOrderId, string Status, string PaymentMethod, string? Note,
-    PriceBreakdown Price);
+    PriceBreakdown Price, AxilRep.Application.Admin.AuditRecord? Audit = null);
 
 /// <summary>The result of pricing a cart: the order to fulfil now and, when part of it is out of stock, the pre-order part.</summary>
 public sealed record OrderPlan(PharmacyRef Pharmacy, bool PlacedByRep, string PaymentMethod, string? Note, PlannedOrder? Main, PlannedOrder? PreOrder);

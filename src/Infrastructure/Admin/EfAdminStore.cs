@@ -11,7 +11,7 @@ public sealed class EfAdminStore(AxilDbContext db, TimeProvider clock) : IAdminS
     {
         OccurredAt = DateTimeOffset.UtcNow,
         ActorUserId = a.ActorUserId, Action = a.Action, EntityType = a.EntityType, EntityId = a.EntityId,
-        BeforeData = a.BeforeJson, AfterData = a.AfterJson, IpAddress = a.Ip, CorrelationId = a.CorrelationId
+        BeforeData = a.BeforeJson, AfterData = a.AfterJson, IpAddress = a.Ip, CorrelationId = a.CorrelationId, OnBehalfOfUserId = a.OnBehalfOfUserId
     };
 
     public async Task WriteAsync(AuditRecord record, CancellationToken ct = default)
@@ -161,6 +161,6 @@ public sealed class EfAdminStore(AxilDbContext db, TimeProvider clock) : IAdminS
         var names = await db.Users.AsNoTracking().Where(u => actorIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
         return new AuditPage(rows.Select(a => new AuditEntry(a.Id, a.OccurredAt, a.ActorUserId,
             a.ActorUserId is { } id && names.TryGetValue(id, out var n) ? n : null,
-            a.Action, a.EntityType, a.EntityId, a.BeforeData, a.AfterData, a.IpAddress)).ToList(), total);
+            a.Action, a.EntityType, a.EntityId, a.BeforeData, a.AfterData, a.IpAddress, a.OnBehalfOfUserId)).ToList(), total);
     }
 }
