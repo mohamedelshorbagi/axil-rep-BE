@@ -49,6 +49,9 @@ services:
       Sms__Provider: ${SMS_PROVIDER:-log}
       Push__Provider: ${PUSH_PROVIDER:-log}
       Push__Fcm__CredentialsJson: ${FCM_CREDENTIALS_JSON:-}
+      Push__WebPush__PublicKey: ${PUSH_WEBPUSH_PUBLIC_KEY:-}
+      Push__WebPush__PrivateKey: ${PUSH_WEBPUSH_PRIVATE_KEY:-}
+      Push__WebPush__Subject: ${PUSH_WEBPUSH_SUBJECT:-mailto:admin@localhost}
       Maps__Provider: ${MAPS_PROVIDER:-none}
       Maps__ApiKey: ${MAPS_API_KEY:-}
       Hosting__TrustForwardedHeaders: ${HOSTING_TRUST_FORWARDED_HEADERS:-false}

@@ -2,6 +2,7 @@ using System.Security.Claims;
 using AxilRep.Application.Notifications;
 using AxilRep.Application.Sms;
 using AxilRep.Domain.Sms;
+using AxilRep.Infrastructure.Notifications.WebPush;
 
 namespace AxilRep.Api.Notifications;
 
@@ -35,12 +36,24 @@ public static class NotificationEndpoints
 
         var d = app.MapGroup("/devices").WithTags("Notifications").RequireAuthorization();
 
-        d.MapPut("/", async (RegisterDeviceRequest r, ClaimsPrincipal user, INotificationStore store, TimeProvider clock, CancellationToken ct) =>
+        // the browser needs the company's public VAPID key to subscribe
+        d.MapGet("/web-push/public-key", (WebPushOptions web) =>
+            web.Enabled ? Results.Ok(new { publicKey = web.PublicKey }) : Results.NotFound(new { error = "Web push is not enabled for this company" }));
+
+        d.MapPut("/", async (RegisterDeviceRequest r, ClaimsPrincipal user, INotificationStore store, WebPushOptions web, TimeProvider clock, CancellationToken ct) =>
         {
             if (UserId(user) is not { } id) return Results.Unauthorized();
             if (!Platforms.Contains(r.Platform) || string.IsNullOrWhiteSpace(r.Token))
                 return Results.Problem(statusCode: 400, title: "Platform must be android, ios or web and the token must not be empty");
-            await store.UpsertDeviceTokenAsync(id, r.Platform, r.Token.Trim(), clock.GetUtcNow(), ct);
+            var token = r.Token.Trim();
+            if (r.Platform == "web" && WebPushSubscription.LooksLikeSubscription(token))
+            {
+                // a browser subscription: only with web push on, and only a push service we are willing to call
+                if (!web.Enabled) return Results.Problem(statusCode: 400, title: "Web push is not enabled for this company");
+                if (!WebPushSubscription.TryParse(token, web.AllowedHosts, out _, out var why)) return Results.Problem(statusCode: 400, title: why);
+                if (token.Length > 4000) return Results.Problem(statusCode: 400, title: "The subscription is too long");
+            }
+            await store.UpsertDeviceTokenAsync(id, r.Platform, token, clock.GetUtcNow(), ct);
             return Results.NoContent();
         });
 
