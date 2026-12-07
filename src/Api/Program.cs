@@ -10,6 +10,8 @@ using AxilRep.Api.Returns;
 using AxilRep.Api.Targets;
 using AxilRep.Api.Points;
 using AxilRep.Api.Offers;
+using AxilRep.Api.Samples;
+using AxilRep.Api.Decks;
 using AxilRep.Api.SalesAreas;
 using AxilRep.Api.Pricing;
 using AxilRep.Api.Doctors;
@@ -89,6 +91,8 @@ app.MapReturnEndpoints();
 app.MapTargetEndpoints();
 app.MapPointsEndpoints();
 app.MapOfferEndpoints();
+app.MapSampleEndpoints();
+app.MapDeckEndpoints();
 
 app.Run();
 
