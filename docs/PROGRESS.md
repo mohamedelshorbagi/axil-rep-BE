@@ -264,3 +264,10 @@ Foundation first, after the scaffold/stack approval and `dev` exist: the tasks o
 - Files: audio is a `visit_voice_note` file and the signature a `visit_signature` file, uploaded by the rep through `POST /files` and unused (the kinds in AXILR-125 were corrected to these names).
 - Not done: speech-to-text (V2); photos stay with AXILR-129; no web push or SMS to the supervisor on a flagged visit.
 - Tests: `VisitTests` (17, incl. two real-DB flows). Full suite 845 passing.
+
+## AXILR-69 - Delivery and check-in service
+- Module `orders`. Delivery rep (`deliveries.perform`): `GET /deliveries` (own), `POST /deliveries/{id}/check-in` (201 new, 200 with the stored check-in when the same `clientCheckinId` is sent again), `POST /deliveries/{id}/photos` (a `delivery_pod` file the rep uploaded through `POST /files`, unused), `POST /deliveries/{id}/deliver`. Supervisor (`deliveries.view`): `GET /deliveries` (filters status, repId, orderNo, from, to, flagged) and `GET /deliveries/{id}`, limited to pharmacies in their areas.
+- The assignment is created by the warehouse dispatch (AXILR-?? fulfilment). Check-in: the server measures the haversine distance to the pharmacy and compares it with `gps.sales_checkin_radius_m` (default 50). Outside the zone needs a reason and is flagged; so is a mock location. A pharmacy with no saved position is treated as outside the zone (a reason is needed) - an assumption to confirm. Every check-in is kept.
+- Deliver: needs a check-in and at least one photo; in one transaction the assignment becomes delivered and the order goes ontheway to delivered with its history row. The `OrderStatusChanged` event is then published (best effort) so points and the `order.delivered` notification run. Sending it again returns the delivery unchanged and publishes nothing.
+- Not done: delivery rep's cash collection, reassigning a delivery, a notification to the supervisor on a flagged check-in.
+- Tests: `DeliveryTests` (24, incl. two real-DB flows). Full suite 865 passing.

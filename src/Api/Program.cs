@@ -18,6 +18,7 @@ using AxilRep.Api.Reports;
 using AxilRep.Api.Sync;
 using AxilRep.Api.Forecast;
 using AxilRep.Api.Files;
+using AxilRep.Api.Deliveries;
 using AxilRep.Api.Visits;
 using AxilRep.Api.Suggestions;
 using AxilRep.Api.PharmacyStock;
@@ -130,6 +131,7 @@ app.MapForecastEndpoints();
 app.MapSuggestionEndpoints();
 app.MapFileEndpoints();
 app.MapVisitEndpoints();
+app.MapDeliveryEndpoints();
 
 app.Run();
 
