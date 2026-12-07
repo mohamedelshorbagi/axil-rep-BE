@@ -35,6 +35,11 @@ public static class PlanEndpoints
         // the rep's own plan. "mine" is registered with the Edit permission; the {id:guid} routes below take a plan's id
         var mine = g.MapGroup("/mine").RequireAuthorization($"perm:{Edit}");
         mine.MapGet("/options", async (PlanService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.MyOptionsAsync(Caller(me), ct)));
+        mine.MapGet("/overview", async (DateOnly? weekStart, PlanService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.OverviewAsync(weekStart, Caller(me), ct)));
+        mine.MapPost("/{weekStart}/options", async (DateOnly weekStart, GenerateOptionsRequest? body, PlanOptionService svc, ClaimsPrincipal me, CancellationToken ct) =>
+            Result(await svc.GenerateAsync(weekStart, body ?? new GenerateOptionsRequest(null, null, null, false, null, null), Caller(me), ct)));
+        mine.MapPost("/{weekStart}/copy-from/{sourceWeekStart}", async (DateOnly weekStart, DateOnly sourceWeekStart, PlanService svc, ClaimsPrincipal me, HttpContext h, CancellationToken ct) =>
+            Result(await svc.CopyWeekAsync(weekStart, sourceWeekStart, Caller(me), Ip(h), ct)));
         mine.MapGet("/{weekStart}", async (DateOnly weekStart, PlanService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.MineAsync(weekStart, Caller(me), ct)));
         mine.MapPut("/{weekStart}", async (DateOnly weekStart, PlanContent body, PlanService svc, ClaimsPrincipal me, HttpContext h, CancellationToken ct) =>
             Result(await svc.SaveMineAsync(weekStart, body, Caller(me), Ip(h), ct)));

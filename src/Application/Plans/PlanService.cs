@@ -11,7 +11,7 @@ namespace AxilRep.Application.Plans;
 /// (optionally with changes, which are recorded), or sends it back with a written reason. An approved plan is locked.
 /// Checks live here and the database repeats the important ones: only assigned doctors and linked pharmacies, days inside the week, visits only on field days.
 /// </summary>
-public sealed class PlanService(IPlanStore store, IPlanEvents events, ICompanyConfigStore config)
+public sealed class PlanService(IPlanStore store, IPlanEvents events, ICompanyConfigStore config, TimeProvider? clock = null)
 {
     public const int MaxItemsPerDay = 30, MaxNote = 200, MaxReason = 500, DefaultWeekStart = 7, DefaultReasonMin = 10;
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
@@ -90,6 +90,74 @@ public sealed class PlanService(IPlanStore store, IPlanEvents events, ICompanyCo
             case PlanWrite.WrongStatus or PlanWrite.Locked: return Fail<PlanView>(AdminError.Conflict, "The plan was already sent");
         }
         return AdminResult<PlanView>.Ok(await WithStatsAsync((await store.GetAsync(p.Id, ct))!, ct));
+    }
+
+    /// <summary>Three weeks side by side from the given week start (default: this week), each with the rep's plan or none.</summary>
+    public async Task<AdminResult<PlanOverview>> OverviewAsync(DateOnly? from, PlanCaller who, CancellationToken ct = default)
+    {
+        if (!who.CanEdit) return Fail<PlanOverview>(AdminError.Forbidden, "You cannot plan visits");
+        var (startDay, _) = await SettingsAsync(ct);
+        DateOnly first;
+        if (from is { } f)
+        {
+            if (IsoDay(f) != startDay) return Fail<PlanOverview>(AdminError.Invalid, "A plan starts on the first day of the week");
+            first = f;
+        }
+        else
+        {
+            first = DateOnly.FromDateTime((clock ?? TimeProvider.System).GetUtcNow().UtcDateTime);
+            while (IsoDay(first) != startDay) first = first.AddDays(-1);
+        }
+        var weeks = new List<PlanWeekView>();
+        for (var i = 0; i < 3; i++)
+        {
+            var week = first.AddDays(7 * i);
+            var id = await store.FindAsync(who.UserId, week, ct);
+            var plan = id is null ? null : await store.GetAsync(id.Value, ct);
+            weeks.Add(new PlanWeekView(week, plan is null ? null : await WithStatsAsync(plan, ct)));
+        }
+        return AdminResult<PlanOverview>.Ok(new PlanOverview(weeks));
+    }
+
+    /// <summary>Copies the rep's plan of another week into this one as a draft (replacing a draft or rejected plan; a submitted or approved one is locked).
+    /// Visits whose doctor is no longer assigned, whose pharmacy is no longer linked, or that now fall outside the doctor's hours without a reason are left out and listed.</summary>
+    public async Task<AdminResult<CopyWeekResult>> CopyWeekAsync(DateOnly weekStart, DateOnly sourceWeekStart, PlanCaller who, string? ip, CancellationToken ct = default)
+    {
+        if (!who.CanEdit) return Fail<CopyWeekResult>(AdminError.Forbidden, "You cannot plan visits");
+        var (startDay, _) = await SettingsAsync(ct);
+        if (IsoDay(weekStart) != startDay || IsoDay(sourceWeekStart) != startDay) return Fail<CopyWeekResult>(AdminError.Invalid, "A plan starts on the first day of the week");
+        if (weekStart == sourceWeekStart) return Fail<CopyWeekResult>(AdminError.Invalid, "Choose a different week to copy from");
+        var sourceId = await store.FindAsync(who.UserId, sourceWeekStart, ct);
+        var source = sourceId is null ? null : await store.GetAsync(sourceId.Value, ct);
+        if (source is null) return Fail<CopyWeekResult>(AdminError.NotFound, "There is no plan for the week to copy from");
+        if (source.Days.Sum(d => d.Items.Count) == 0 && source.Days.Count == 0) return Fail<CopyWeekResult>(AdminError.Invalid, "That week has nothing to copy");
+
+        var offset = weekStart.DayNumber - sourceWeekStart.DayNumber;
+        var doctors = (await store.AssignedDoctorsAsync(who.UserId, ct)).ToDictionary(d => d.Id);
+        var pharmacies = (await store.LinkedPharmaciesAsync(who.UserId, ct)).Select(p => p.Id).ToHashSet();
+        var skipped = new List<string>(); var days = new List<PlanDayInput>();
+        foreach (var d in source.Days)
+        {
+            var day = d.Day.AddDays(offset); var items = new List<PlanItemInput>();
+            foreach (var i in d.Items)
+            {
+                if (i.DoctorId is { } docId)
+                {
+                    if (!doctors.TryGetValue(docId, out var doc)) { skipped.Add($"{i.Name}: no longer assigned to you"); continue; }
+                    if (TimeOnly.TryParseExact(i.Time, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time) && IsOutside(doc, day, time) && Blank(i.OutsideReason) is null)
+                    { skipped.Add($"{i.Name}: now outside the usual visit hours, add it again with a reason"); continue; }
+                }
+                else if (i.PharmacyId is not { } phId || !pharmacies.Contains(phId)) { skipped.Add($"{i.Name}: no longer linked to your doctors"); continue; }
+                items.Add(new PlanItemInput(i.Time, i.DoctorId, i.PharmacyId, i.OutsideReason));
+            }
+            days.Add(new PlanDayInput(day, d.DayType, d.Note, items));
+        }
+        var rows = await BuildAsync(who.UserId, weekStart, new PlanContent(days), ct);
+        if (rows.Failure is not null) return Fail<CopyWeekResult>(AdminError.Invalid, rows.Failure);
+        var (result, planId) = await store.SaveAsync(who.UserId, weekStart, rows.Days!, who.UserId,
+            new AuditRecord(who.UserId, "plan.copy_week", "weekly_plan", null, AfterJson: Json(new { weekStart, copiedFrom = sourceWeekStart, visits = rows.Days!.Sum(x => x.Items.Count), skipped = skipped.Count }), Ip: ip), ct);
+        if (result == PlanWrite.Locked) return Fail<CopyWeekResult>(AdminError.Conflict, "A submitted plan cannot be changed. Wait for the decision");
+        return AdminResult<CopyWeekResult>.Ok(new CopyWeekResult(await WithStatsAsync((await store.GetAsync(planId, ct))!, ct), skipped));
     }
 
     // ---- the manager's side --------------------------------------------------------------------------------------------------------------------
