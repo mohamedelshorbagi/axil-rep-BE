@@ -57,8 +57,10 @@ public sealed class ReturnService(IReturnStore store, IOrderStore orders, IStock
             var order = await orders.GetOrderAsync(oid, ct);
             if (order is null || order.PharmacyId != ph.Value.Id) return Fail<ReturnView>(AdminError.Invalid, "That order does not belong to this pharmacy.");
         }
+        var onBehalf = ph.Value.UserId != who.UserId;   // staff acting for the pharmacy, not the pharmacy itself
         var id = await store.CreateAsync(new NewReturn(ph.Value.Id, r.OrderId, who.UserId, note, clean),
-            new AuditRecord(who.UserId, "return.submit", "return_request", null, AfterJson: Json(new { pharmacyId = ph.Value.Id, lines = clean.Count }), Ip: ip), ct);
+            new AuditRecord(who.UserId, onBehalf ? "return.submit_on_behalf" : "return.submit", "return_request", null,
+                AfterJson: Json(new { pharmacyId = ph.Value.Id, actorUserId = who.UserId, lines = clean.Count }), Ip: ip, OnBehalfOfUserId: onBehalf ? ph.Value.UserId : null), ct);
         return AdminResult<ReturnView>.Ok((await store.GetAsync(id, ct))!);
     }
 

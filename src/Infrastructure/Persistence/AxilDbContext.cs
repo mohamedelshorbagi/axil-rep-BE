@@ -265,6 +265,7 @@ public sealed class AxilDbContext(DbContextOptions<AxilDbContext> options) : DbC
             e.Property(x => x.Id).HasColumnName("id").ValueGeneratedOnAdd();
             e.Property(x => x.OccurredAt).HasColumnName("occurred_at");
             e.Property(x => x.ActorUserId).HasColumnName("actor_user_id");
+            e.Property(x => x.OnBehalfOfUserId).HasColumnName("on_behalf_of_user_id");
             e.Property(x => x.Action).HasColumnName("action");
             e.Property(x => x.EntityType).HasColumnName("entity_type");
             e.Property(x => x.EntityId).HasColumnName("entity_id");

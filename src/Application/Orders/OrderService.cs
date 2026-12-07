@@ -15,7 +15,7 @@ public sealed class OrderService(
     /// <summary>Prices a cart exactly as placing it would, without saving. Used by the cart screen for totals.</summary>
     public async Task<AdminResult<OrderPlan>> QuoteAsync(PlaceOrderRequest r, OrderCaller who, CancellationToken ct = default) => await PlanAsync(r, who, ct);
 
-    public async Task<AdminResult<IReadOnlyList<Order>>> PlaceAsync(PlaceOrderRequest r, OrderCaller who, CancellationToken ct = default)
+    public async Task<AdminResult<IReadOnlyList<Order>>> PlaceAsync(PlaceOrderRequest r, OrderCaller who, CancellationToken ct = default, string? ip = null)
     {
         if (r.ClientOrderId is { } replay)
         {
@@ -29,7 +29,13 @@ public sealed class OrderService(
 
         var mainId = r.ClientOrderId ?? Guid.NewGuid();
         var head = plan.Main ?? plan.PreOrder!;
-        var orders = new List<NewOrder> { New(mainId, null, head) };
+        // a rep ordering for a pharmacy leaves a trace of who acted for whom (the pharmacy's own account, when it has one)
+        var audit = plan.PlacedByRep
+            ? new AuditRecord(who.UserId, "order.place_on_behalf", "customer_order", mainId.ToString(), null,
+                System.Text.Json.JsonSerializer.Serialize(new { pharmacyId = plan.Pharmacy.Id, actorUserId = who.UserId, paymentMethod = plan.PaymentMethod, net = head.Price.Net, lines = head.Price.Lines.Count, points = head.Price.PointsUsed }),
+                ip, null, plan.Pharmacy.UserId)
+            : null;
+        var orders = new List<NewOrder> { New(mainId, null, head) with { Audit = audit } };
         if (plan.Main is not null && plan.PreOrder is not null) orders.Add(New(Guid.NewGuid(), mainId, plan.PreOrder));
 
         NewOrder New(Guid id, Guid? parent, PlannedOrder o) =>

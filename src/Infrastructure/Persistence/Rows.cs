@@ -36,6 +36,7 @@ public sealed class AuditLogRow
     public long Id { get; set; }
     public DateTimeOffset OccurredAt { get; set; }
     public Guid? ActorUserId { get; set; }
+    public Guid? OnBehalfOfUserId { get; set; }
     public string Action { get; set; } = "";
     public string EntityType { get; set; } = "";
     public string? EntityId { get; set; }
