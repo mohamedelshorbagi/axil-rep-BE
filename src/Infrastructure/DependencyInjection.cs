@@ -47,6 +47,7 @@ using AxilRep.Infrastructure.Samples;
 using AxilRep.Infrastructure.Decks;
 using AxilRep.Infrastructure.FieldWork;
 using AxilRep.Infrastructure.Maps;
+using AxilRep.Infrastructure.Notifications.WebPush;
 using AxilRep.Infrastructure.OnBehalf;
 using AxilRep.Infrastructure.Reports;
 using AxilRep.Infrastructure.Sync;
@@ -80,20 +81,33 @@ public static class DependencyInjection
         }
 
         var push = (config["Push:Provider"] ?? "log").ToLowerInvariant();
+        Func<IServiceProvider, IPushSender> primaryPush;
         switch (push)
         {
             case "log":
-                services.AddSingleton<IPushSender, LogOnlyPushSender>();
+                services.AddSingleton<LogOnlyPushSender>();
+                primaryPush = sp => sp.GetRequiredService<LogOnlyPushSender>();
                 break;
             case "fcm":
                 var fcm = config.GetSection(FcmOptions.SectionName).Get<FcmOptions>() ?? new FcmOptions();
                 services.AddSingleton(fcm);
                 services.AddSingleton<IFcmGateway, FirebaseFcmGateway>();
-                services.AddSingleton<IPushSender, FcmPushSender>();
+                services.AddSingleton<FcmPushSender>();
+                primaryPush = sp => sp.GetRequiredService<FcmPushSender>();
                 break;
             default:
                 throw new InvalidOperationException($"Unknown push provider '{push}'. Set Push:Provider to a supported provider (log, fcm).");
         }
+        // browsers can also be reached directly with Web Push (VAPID); that needs the company's own key pair
+        var webPush = config.GetSection(WebPushOptions.SectionName).Get<WebPushOptions>() ?? new WebPushOptions();
+        services.AddSingleton(webPush);
+        if (webPush.Enabled)
+        {
+            WebPushCrypto.LoadVapidKey(webPush.PublicKey!, webPush.PrivateKey!).Dispose();   // refuse a bad key at startup, not at the first message
+            services.AddSingleton(sp => new WebPushSender(new HttpClient { Timeout = TimeSpan.FromSeconds(15) }, webPush, sp.GetRequiredService<TimeProvider>()));
+            services.AddSingleton<IPushSender>(sp => new RoutingPushSender(primaryPush(sp), sp.GetRequiredService<WebPushSender>()));
+        }
+        else services.AddSingleton<IPushSender>(sp => primaryPush(sp));
         services.AddHostedService<SmsRetryWorker>();
 
         var authOptions = config.GetSection(AuthOptions.SectionName).Get<AuthOptions>() ?? new AuthOptions();

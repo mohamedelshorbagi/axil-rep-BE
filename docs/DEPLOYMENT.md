@@ -39,13 +39,16 @@ A section and key are joined with a double underscore (`Auth__JwtKey`).
 | `Sms__MaxAttempts`, `Sms__RetryIntervalSeconds` | SMS retries (0 seconds turns the background retry off) | 3, 60 |
 | `Push__Provider` | `log` or `fcm` | `log` |
 | `Push__Fcm__CredentialsJson` or `Push__Fcm__CredentialsPath` | Firebase service account (with `fcm`) | none |
+| `Push__WebPush__PublicKey`, `Push__WebPush__PrivateKey` | the company's VAPID key pair for browser notifications (both, or neither). Make a pair once with `dotnet AxilRep.Api.dll --generate-vapid-keys` (in the container: `docker run --rm axil-rep-be --generate-vapid-keys`) and keep the private key secret | none (browser push off) |
+| `Push__WebPush__Subject` | contact the push services can use, `mailto:` or `https:` | `mailto:admin@localhost` |
+| `Push__WebPush__AllowedHosts__0`, `__1`, ... | push services the API is willing to call (a host and its subdomains). The default list covers Chrome/Edge (fcm.googleapis.com), Firefox, Safari and Windows | built in |
 | `Maps__Provider`, `Maps__ApiKey` | `none` or `google` with the company's Google Maps key (Distance Matrix API) | `none` |
 | `Storage__Root` | folder for uploaded documents | `/var/lib/axil-rep/files` |
 | `Registration__MaxFileBytes`, `Registration__RateLimitPerHour` | registration upload size and public rate limit | 5 MB, 20 |
 | `Hosting__TrustForwardedHeaders` | `true` when a reverse proxy sets `X-Forwarded-For`/`-Proto`; the audit log and rate limits then see the real client address | `false` |
 | `ASPNETCORE_URLS` | listen address inside the container | `http://+:8080` |
 
-Not yet available: web push (VAPID keys) and cloud file storage; they arrive with their tasks and will be added to this table.
+Not yet available: cloud file storage; it arrives with its task and will be added to this table. Browser push: the web app reads the public key from `GET /devices/web-push/public-key`, subscribes, and sends the subscription with `PUT /devices` (platform `web`, token = the subscription JSON). Replacing the key pair makes existing subscriptions unusable; people subscribe again.
 
 ## Health
 - `GET /health/live`: the process is up (restart the container if it fails). Never touches the database.

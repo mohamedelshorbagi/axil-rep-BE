@@ -35,6 +35,15 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.IdentityModel.Tokens;
 
+// "dotnet AxilRep.Api.dll --generate-vapid-keys" prints a new key pair for Push:WebPush and exits (run it once per company, keep the private key secret)
+if (args.Contains("--generate-vapid-keys"))
+{
+    var (publicKey, privateKey) = AxilRep.Infrastructure.Notifications.WebPush.WebPushCrypto.GenerateVapidKeys();
+    Console.WriteLine($"Push__WebPush__PublicKey={publicKey}");
+    Console.WriteLine($"Push__WebPush__PrivateKey={privateKey}");
+    return;
+}
+
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddSingleton<ITokenIssuer, JwtTokenIssuer>();
