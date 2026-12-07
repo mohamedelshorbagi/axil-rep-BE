@@ -30,7 +30,7 @@ public sealed class InMemoryPlanStore : IPlanStore
     {
         var docs = Doctors.GetValueOrDefault(p.RepId) ?? [];
         var days = p.Days.Select(d => new PlanDayView(d.Day, d.DayType, d.Note, d.Items.Select(i => new PlanItemView(Guid.NewGuid(), d.Day, i.Time, i.DoctorId, i.PharmacyId,
-            i.DoctorId is { } di ? docs.First(x => x.Id == di).Name : (Pharmacies[p.RepId].First(x => x.Id == i.PharmacyId).Name), docs.FirstOrDefault(x => x.Id == i.DoctorId)?.ClassCode, i.OutsideHours, i.OutsideReason)).ToList())).ToList();
+            i.DoctorId is { } di ? docs.FirstOrDefault(x => x.Id == di)?.Name ?? "Former doctor" : (Pharmacies[p.RepId].First(x => x.Id == i.PharmacyId).Name), docs.FirstOrDefault(x => x.Id == i.DoctorId)?.ClassCode, i.OutsideHours, i.OutsideReason)).ToList())).ToList();
         return new PlanView(p.Id, p.RepId, RepNames.GetValueOrDefault(p.RepId, "Rep"), p.WeekStart, p.Status, p.SubmittedAt, p.DecidedBy, p.DecidedAt, p.RejectReason, days, new PlanStats(0, 0, 0, 0, 0, 0),
             p.Events.Select(e => new PlanEventView(Guid.NewGuid(), e.Event, e.Actor, null, e.Reason, e.Details, DateTimeOffset.UtcNow)).ToList());
     }

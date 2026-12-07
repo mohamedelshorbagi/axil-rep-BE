@@ -46,6 +46,7 @@ using AxilRep.Infrastructure.Offers;
 using AxilRep.Infrastructure.Samples;
 using AxilRep.Infrastructure.Decks;
 using AxilRep.Infrastructure.FieldWork;
+using AxilRep.Infrastructure.Maps;
 using AxilRep.Infrastructure.OnBehalf;
 using AxilRep.Infrastructure.Reports;
 using AxilRep.Infrastructure.Sync;
@@ -189,6 +190,19 @@ public static class DependencyInjection
         services.AddScoped<IPlanStore, EfPlanStore>();
         services.AddScoped<IPlanEvents, NotificationPlanEvents>();
         services.AddScoped<PlanService>();
+        services.AddScoped<IPlanPointStore, EfPlanPointStore>();
+        services.AddScoped<PlanOptionService>();
+        var maps = config.GetSection(MapsOptions.SectionName).Get<MapsOptions>() ?? new MapsOptions();
+        switch (maps.Provider.ToLowerInvariant())
+        {
+            case "none": services.AddSingleton<IRoadDistanceProvider, NoRoadDistanceProvider>(); break;
+            case "google":
+                if (string.IsNullOrWhiteSpace(maps.ApiKey)) throw new InvalidOperationException("Maps:ApiKey must be set when Maps:Provider is google.");
+                services.AddSingleton(maps);
+                services.AddSingleton<IRoadDistanceProvider>(_ => new GoogleRoadDistanceProvider(new HttpClient { Timeout = TimeSpan.FromSeconds(15) }, maps));
+                break;
+            default: throw new InvalidOperationException($"Unknown maps provider '{maps.Provider}'. Set Maps:Provider to none or google.");
+        }
         return services;
     }
 }
