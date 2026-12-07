@@ -164,6 +164,7 @@ public static class DependencyInjection
         services.AddScoped<PharmacyStockService>();
         services.AddScoped<IFieldWorkStore, EfFieldWorkStore>();
         services.AddScoped<FieldWorkService>();
+        services.AddScoped<AxilRep.Application.Print.PrintService>();
         services.AddScoped<IOnBehalfStore, EfOnBehalfStore>();
         services.AddScoped<OnBehalfService>();
         services.AddScoped<ISyncStore, EfSyncStore>();

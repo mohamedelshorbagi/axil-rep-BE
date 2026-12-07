@@ -1,7 +1,9 @@
 using System.Security.Claims;
 using AxilRep.Api.Admin;
 using AxilRep.Application.Admin;
+using AxilRep.Api.Print;
 using AxilRep.Application.Fulfilment;
+using AxilRep.Application.Print;
 
 namespace AxilRep.Api.Fulfilment;
 
@@ -30,6 +32,7 @@ public static class FulfilmentEndpoints
 
         g.MapGet("", async (string? status, int? skip, int? take, FulfilmentService svc, CancellationToken ct) => Result(await svc.QueueAsync(status, skip, take, ct)));
         g.MapGet("/{id:guid}", async (Guid id, FulfilmentService svc, CancellationToken ct) => Result(await svc.GetAsync(id, ct)));
+        g.MapGet("/{id:guid}/print", async (Guid id, string? lang, PrintService svc, HttpContext h, CancellationToken ct) => PrintResults.Of(h, await svc.PickingSlipAsync(id, lang, ct)));
         g.MapPost("/{id:guid}/prepare", async (Guid id, FulfilmentService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.PrepareAsync(id, Actor(me), ct)));
         g.MapPost("/{id:guid}/short-pick", async (Guid id, ShortPickRequest r, FulfilmentService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.ShortPickAsync(id, r, Actor(me), ct)));
         g.MapPost("/{id:guid}/dispatch", async (Guid id, DispatchRequest r, FulfilmentService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.DispatchAsync(id, r, Actor(me), ct)));

@@ -238,3 +238,12 @@ Foundation first, after the scaffold/stack approval and `dev` exist: the tasks o
 - Tests (28 new): the encrypted body matches the RFC 8291 example byte for byte; VAPID token signature verified with the public key; subscription validation (including look-alike hosts); sender with a fake push service (201, 404/410, 429, 500, network error, blocked address); routing; DI on/off; endpoints on/off.
 - NOT verified: delivery to a real browser push service (no network from here, no browser). The RFC example proves the encryption format; a real subscription from the web app (AXILR-147) should be tried once.
 - Open: the default allowed hosts cover Chrome/Edge (fcm.googleapis.com), Firefox, Safari and Windows push; others (for example Samsung) must be added in settings; a notification's link/deep-link is not carried (title and body only).
+
+## AXILR-156 - Print export (print-ready HTML)
+
+- `Application/Print`: `PrintDocuments` (pure renderer) and `PrintService` (access checks, company name/logo/colour from branding).
+- Pages: order print (invoice style, pre-order part on its own page), picking slip (batches first expiry first, SHORT marker, tick box, signature lines), report print.
+- A4 `@page`, `dir="rtl"` for Arabic, EN/AR labels, every value HTML-encoded, no script, logo only if https or site-relative, colour validated, CSP `default-src 'none'` header.
+- Endpoints: `GET /orders/{id}/print`, `GET /desk/orders/{id}/print`, `GET /fulfilment/orders/{id}/print` (all `?lang=ar|en`), and `format=html` (+`lang`) on the five reports.
+- Not done: server-side PDF. A PDF with correct Arabic shaping needs a library that is not approved; the browser's print-to-PDF of these pages covers it meanwhile.
+- Tests: `PrintDocumentsTests` (11). Full suite 808 passing.
