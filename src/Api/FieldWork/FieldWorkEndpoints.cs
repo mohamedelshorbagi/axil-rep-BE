@@ -9,10 +9,10 @@ namespace AxilRep.Api.FieldWork;
 /// <summary>What a rep raises in the field (requests, reminders, joint visits, product ratings) and what a manager answers. Module "visits".</summary>
 public static class FieldWorkEndpoints
 {
-    public const string Rep = "field.rep", Manage = "field.manage";
+    public const string Rep = "field.rep", Manage = "field.manage", JointManage = "joint_visits.manage";
 
     internal static FieldCaller Caller(ClaimsPrincipal u) => new(
-        Guid.TryParse(u.FindFirstValue("sub"), out var id) ? id : Guid.Empty, u.HasClaim("permission", Rep), u.HasClaim("permission", Manage), u.HasClaim("permission", Manage),
+        Guid.TryParse(u.FindFirstValue("sub"), out var id) ? id : Guid.Empty, u.HasClaim("permission", Rep), u.HasClaim("permission", Manage), u.HasClaim("permission", Manage) || u.HasClaim("permission", JointManage),
         u.FindAll(JwtTokenIssuer.ScopeClaim).Select(c => c.Value).ToList());
 
     private static string? Ip(HttpContext h) => h.Connection.RemoteIpAddress?.ToString();
@@ -42,8 +42,15 @@ public static class FieldWorkEndpoints
         any.MapPost("/reminders/{id:guid}/done", async (Guid id, FieldWorkService s, ClaimsPrincipal me, CancellationToken ct) => Result(await s.CompleteReminderAsync(id, Caller(me), ct)));
         any.MapDelete("/reminders/{id:guid}", async (Guid id, FieldWorkService s, ClaimsPrincipal me, CancellationToken ct) => Result(await s.DeleteReminderAsync(id, Caller(me), ct)));
 
-        any.MapGet("/joint-visits", async (string? status, bool? asManager, FieldWorkService s, ClaimsPrincipal me, CancellationToken ct) =>
-            Result(await s.ListJointAsync(status, asManager ?? false, Caller(me), ct)));
+        // Without skip/take: the list the field app reads (unchanged). With skip/take: the web app's manager page {items,total}.
+        var joint = app.MapGroup("/joint-visits").WithTags("Field work").RequireModule("visits")
+            .RequireAuthorization(p => p.RequireAssertion(c => c.User.HasClaim("permission", Rep) || c.User.HasClaim("permission", Manage) || c.User.HasClaim("permission", JointManage)));
+        joint.MapGet("", async (string? status, bool? asManager, int? skip, int? take, FieldWorkService s, ClaimsPrincipal me, CancellationToken ct) =>
+            skip is null && take is null ? Result(await s.ListJointAsync(status, asManager ?? false, Caller(me), ct)) : Result(await s.JointDeskAsync(status, skip ?? 0, take ?? 20, Caller(me), ct)));
+        var jointDesk = app.MapGroup("/joint-visits").WithTags("Field work").RequireModule("visits")
+            .RequireAuthorization(p => p.RequireAssertion(c => c.User.HasClaim("permission", Manage) || c.User.HasClaim("permission", JointManage)));
+        jointDesk.MapPost("/{id:guid}/confirm", async (Guid id, FieldWorkService s, ClaimsPrincipal me, HttpContext h, CancellationToken ct) => Result(await s.ConfirmJointAsync(id, Caller(me), Ip(h), ct)));
+        jointDesk.MapPost("/{id:guid}/propose", async (Guid id, ProposeJointRequest r, FieldWorkService s, ClaimsPrincipal me, HttpContext h, CancellationToken ct) => Result(await s.ProposeJointAsync(id, r, Caller(me), Ip(h), ct)));
 
         var rep = app.MapGroup("").WithTags("Field work").RequireModule("visits").RequireAuthorization($"perm:{Rep}");
         rep.MapPost("/doctor-requests", async (RaiseRequest r, FieldWorkService s, ClaimsPrincipal me, HttpContext h, CancellationToken ct) => Created(await s.RaiseAsync(r, Caller(me), Ip(h), ct), "/doctor-requests"));

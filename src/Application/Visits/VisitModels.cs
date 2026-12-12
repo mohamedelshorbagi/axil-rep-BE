@@ -52,4 +52,10 @@ public interface IVisitStore
     Task<VoiceNoteView?> VoiceNoteByClientIdAsync(Guid visitId, Guid clientNoteId, CancellationToken ct = default);
     Task<(VisitWrite Outcome, VoiceNoteView? Note)> AddVoiceNoteAsync(Guid visitId, VoiceNoteInput i, AuditRecord audit, CancellationToken ct = default);
     Task<VisitWrite> CompleteAsync(Guid visitId, Guid? signatureFileId, AuditRecord audit, CancellationToken ct = default);
+    /// <summary>The decks shown in the visit, with the seconds spent on each slide (repeated showings of a slide add up).</summary>
+    Task<IReadOnlyList<VisitPresentation>> PresentationsAsync(Guid visitId, CancellationToken ct = default);
 }
+
+public sealed record SlideTime(int SlideNo, int Seconds);
+/// <summary>What was presented in one visit (shape of the web and field apps' VisitPresentation).</summary>
+public sealed record VisitPresentation(Guid DeckId, string Title, int VersionNo, int? SlideCount, IReadOnlyList<SlideTime> Slides);

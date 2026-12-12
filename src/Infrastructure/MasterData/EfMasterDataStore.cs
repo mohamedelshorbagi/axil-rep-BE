@@ -101,7 +101,7 @@ public sealed class EfMasterDataStore(AxilDbContext db) : IMasterDataStore
             await db.SaveChangesAsync(ct);
             return DeleteOutcome.Deleted;
         }
-        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation })
+        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation or PostgresErrorCodes.RestrictViolation })
         {
             // the foreign key stopped the delete; nothing was saved, so no audit row either
             db.ChangeTracker.Clear();

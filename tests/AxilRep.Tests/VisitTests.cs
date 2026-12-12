@@ -26,6 +26,8 @@ internal sealed class FakeVisitStore : IVisitStore
     public List<AuditRecord> Audits { get; } = [];
 
     public Task<decimal> RadiusAsync(CancellationToken ct = default) => Task.FromResult(Radius);
+    public List<VisitPresentation> Presented { get; } = [];
+    public Task<IReadOnlyList<VisitPresentation>> PresentationsAsync(Guid visitId, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<VisitPresentation>>(Presented);
     public Task<VisitPlace?> DoctorAsync(Guid id, CancellationToken ct = default) => Task.FromResult(Doctors.GetValueOrDefault(id));
     public Task<VisitPlace?> PharmacyAsync(Guid id, CancellationToken ct = default) => Task.FromResult(Pharmacies.GetValueOrDefault(id));
     public Task<bool> RepHasDoctorAsync(Guid rep, Guid d, CancellationToken ct = default) => Task.FromResult(Assigned.Contains((rep, d)));

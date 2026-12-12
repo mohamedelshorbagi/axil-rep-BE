@@ -195,4 +195,20 @@ public sealed class EfVisitStore(AxilDbContext db) : IVisitStore
         await tx.CommitAsync(ct);
         return VisitWrite.Ok;
     }
+
+    private sealed record SlideRow(Guid DeckId, string Title, int VersionNo, int? SlideCount, int SlideNo, int Seconds);
+
+    public async Task<IReadOnlyList<VisitPresentation>> PresentationsAsync(Guid visitId, CancellationToken ct = default)
+    {
+        var rows = await db.Database.SqlQuery<SlideRow>($"""
+            SELECT d.id AS "DeckId", d.title AS "Title", dv.version_no AS "VersionNo", dv.slide_count AS "SlideCount", e.slide_no AS "SlideNo", sum(e.seconds)::int AS "Seconds"
+            FROM slide_usage_event e JOIN deck_version dv ON dv.id = e.deck_version_id JOIN deck d ON d.id = dv.deck_id
+            WHERE e.visit_id = {visitId}
+            GROUP BY d.id, d.title, dv.id, dv.version_no, dv.slide_count, e.slide_no
+            ORDER BY min(e.shown_at), d.id, dv.version_no, e.slide_no
+            """).ToListAsync(ct);
+        return rows.GroupBy(r => (r.DeckId, r.Title, r.VersionNo, r.SlideCount))
+            .Select(g => new VisitPresentation(g.Key.DeckId, g.Key.Title, g.Key.VersionNo, g.Key.SlideCount, g.OrderBy(r => r.SlideNo).Select(r => new SlideTime(r.SlideNo, r.Seconds)).ToList()))
+            .ToList();
+    }
 }
