@@ -188,6 +188,48 @@ public sealed class EfFieldWorkStore(AxilDbContext db) : IFieldWorkStore
         return JointOutcome.Ok;
     }
 
+    // ---- joint visits as the manager's desk shows them
+    private static readonly string DeskSelect = $"""
+        SELECT j.id AS "Id", j.requested_by AS "RepId", q.full_name AS "RepName", coalesce(d.full_name, ph.name, '') AS "DoctorName",
+               coalesce(j.requested_for, ((pi.day + coalesce(pi.visit_time, time '09:00')) AT TIME ZONE {LocalTime.Zone}), v.created_at, j.created_at) AS "RequestedFor",
+               j.note AS "Reason", CASE j.status WHEN 'requested' THEN 'pending' WHEN 'accepted' THEN 'confirmed' ELSE j.status END AS "Status", j.proposed_for AS "ProposedFor"
+        FROM joint_visit j JOIN app_user q ON q.id = j.requested_by
+        LEFT JOIN plan_item pi ON pi.id = j.plan_item_id LEFT JOIN visit v ON v.id = j.visit_id
+        LEFT JOIN doctor d ON d.id = coalesce(pi.doctor_id, v.doctor_id) LEFT JOIN pharmacy ph ON ph.id = coalesce(pi.pharmacy_id, v.pharmacy_id)
+        """;
+
+    public async Task<JointDeskPage> JointDeskAsync(Guid managerId, string? status, int skip, int take, CancellationToken ct = default)
+    {
+        var total = await db.Database.SqlQuery<int>($"""SELECT count(*)::int AS "Value" FROM joint_visit WHERE manager_id = {managerId} AND ({status}::text IS NULL OR status = {status})""").SingleAsync(ct);
+#pragma warning disable EF1003 // DeskSelect is a constant; values are parameters
+        var rows = await db.Database.SqlQueryRaw<JointDeskItem>(DeskSelect + """
+             WHERE j.manager_id = {0} AND ({1}::text IS NULL OR j.status = {1}) ORDER BY (j.status = 'requested') DESC, j.created_at DESC, j.id OFFSET {2} LIMIT {3}
+            """, managerId, (object?)status ?? DBNull.Value, skip, take).ToListAsync(ct);
+#pragma warning restore EF1003
+        return new JointDeskPage(rows, total);
+    }
+
+    public async Task<JointDeskItem?> JointDeskItemAsync(Guid id, CancellationToken ct = default)
+    {
+#pragma warning disable EF1003 // DeskSelect is a constant; values are parameters
+        var rows = await db.Database.SqlQueryRaw<JointDeskItem>(DeskSelect + " WHERE j.id = {0}", id).ToListAsync(ct);
+#pragma warning restore EF1003
+        return rows.Count == 0 ? null : rows[0];
+    }
+
+    public async Task<JointOutcome> ProposeJointAsync(Guid id, DateTimeOffset at, AuditRecord audit, CancellationToken ct = default)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var n = await db.Database.ExecuteSqlAsync($"UPDATE joint_visit SET proposed_for = {at}, updated_at = now() WHERE id = {id} AND status = 'requested'", ct);
+        if (n == 0)
+        {
+            var exists = await db.Database.SqlQuery<int>($"""SELECT count(*)::int AS "Value" FROM joint_visit WHERE id = {id}""").SingleAsync(ct) > 0;
+            return exists ? JointOutcome.WrongStatus : JointOutcome.NotFound;
+        }
+        db.AuditLog.Add(EfAdminStore.ToRow(audit)); await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
+        return JointOutcome.Ok;
+    }
+
     // ---- ratings
     public async Task<IReadOnlyList<Guid>> PresentedProductsAsync(Guid visitId, CancellationToken ct = default) =>
         await db.Database.SqlQuery<Guid>($"""SELECT product_id AS "Value" FROM visit_sample WHERE visit_id = {visitId}""").ToListAsync(ct);

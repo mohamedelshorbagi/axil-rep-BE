@@ -32,6 +32,7 @@ public static class VisitEndpoints
         any.MapGet("", async (string? status, Guid? repId, Guid? doctorId, Guid? pharmacyId, DateOnly? from, DateOnly? to, bool? flagged, int? skip, int? take, VisitService svc, ClaimsPrincipal me, CancellationToken ct) =>
             Result(await svc.ListAsync(new VisitQuery(status, repId, doctorId, pharmacyId, from, to, flagged ?? false, skip ?? 0, take ?? 20), Caller(me), ct)));
         any.MapGet("/{id:guid}", async (Guid id, VisitService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.GetAsync(id, Caller(me), ct)));
+        any.MapGet("/{id:guid}/presentations", async (Guid id, VisitService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.PresentationsAsync(id, Caller(me), ct)));
 
         var rep = app.MapGroup("/visits").WithTags("Visits").RequireModule("visits").RequireAuthorization($"perm:{Rep}");
         // 201 for a new visit, 200 with the stored one when the same client visit id is sent again

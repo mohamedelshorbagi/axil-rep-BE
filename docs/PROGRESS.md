@@ -1,6 +1,6 @@
 # Progress — axil-rep-BE
 
-- Last updated: 2026-12-04
+- Last updated: 2026-12-12
 - Repository: axil-rep-BE (https://github.com/mohamedelshorbagi/axil-rep-BE)
 - Source of truth for tasks: Plane project `axil-rep` (identifier `AXILR`)
 - Status terms (identical in all five repos): Backlog, Ready for Development, In Progress, In Review, Changes Requested, Ready to Merge, Done, Blocked. A task is Completed only when its PR is merged into `dev`.
@@ -271,3 +271,13 @@ Foundation first, after the scaffold/stack approval and `dev` exist: the tasks o
 - Deliver: needs a check-in and at least one photo; in one transaction the assignment becomes delivered and the order goes ontheway to delivered with its history row. The `OrderStatusChanged` event is then published (best effort) so points and the `order.delivered` notification run. Sending it again returns the delivery unchanged and publishes nothing.
 - Not done: delivery rep's cash collection, reassigning a delivery, a notification to the supervisor on a flagged check-in.
 - Tests: `DeliveryTests` (24, incl. two real-DB flows). Full suite 865 passing.
+
+## AXILR-196 - District manager APIs for the web app
+- The 12 calls the web app's `district.api.ts` and `rep.api.ts` make that had no backend route. A manager's team is the active medical reps below them in the `manager_id` tree (any depth); a global-scope caller (admin) works with every medical rep. Records outside the team answer 404. Names follow the caller's locale. Days are company days in `locale.time_zone` (default Africa/Cairo).
+- `GET /district/dashboard?month=YYYY-MM` (`district.view`): adherence (planned = items of approved plans up to today, done = planned items with a visit), coverage, off-schedule visits, samples given and pending requests, visits per day, coverage by doctor class, quarter sales per product line against `product_line_target` (delivered orders of the team's linked pharmacies, each pharmacy once), 6-month trends, next week's plan status per rep, waiting items (plans, expenses, marketing, sample requests, joint visits) and one row per rep.
+- Joint visits (`joint_visits.manage` or `field.manage`): `GET /joint-visits?status=pending|confirmed&skip&take` returns `{items,total}` for the web app; without `skip`/`take` the old list is returned unchanged for the field app. `POST /joint-visits/{id}/confirm` and `POST /joint-visits/{id}/propose` (`{at}`, in the future): only the manager who was asked, only while the request is open (else 409); the rep is notified (`joint_visit.proposed`).
+- Samples (`samples.manage`, module `visits`): `GET/PUT /samples/allocations` (a month's planned units per rep and product; planning moves no stock), `GET /samples/requests`, `POST /samples/requests/{id}/decision` (`{approve, reason}`; rejecting needs a reason; the first decision is final, 409 after; an approval adds the units to the rep's bag once, in the same transaction; the rep is notified), `GET /samples/report?from&to` (units per product and rep, doctors reached, % of visits with samples that were signed; at most 366 days).
+- Pharmacies (module `visits`): `GET /pharmacies/areas` and `GET /pharmacies/linked` (`pharmacies.view`; pharmacies of the team's doctors plus those the caller added, with doctors and last month's delivered sales), `POST /pharmacies/linked` (`pharmacies.manage`; name 1-120, area required, address 1-200, phone `^[0-9+ -]{7,20}$`; next `PH-` code; audited `pharmacy.add_nearby`).
+- `GET /visits/{id}/presentations` (the visit's rep or a supervisor who may open the visit): decks shown with seconds per slide added up.
+- Known gaps: no create route for sample requests (field app task); `weekPlans.dueDate` is always null (no deadline setting); approving a sample request does not take units out of warehouse stock (same as the existing allocation); team scope uses the manager tree while older services use areas; the district permission grants come from the DB seed and should be confirmed.
+- Tests: `DistrictTests` (9, real PostgreSQL 18) and `DistrictApiTests` (14: sign-in and permission on every route). Full suite 888 passing on PostgreSQL 18.7 with the V001-V027 schema.

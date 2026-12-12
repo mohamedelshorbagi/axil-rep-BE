@@ -24,6 +24,10 @@ public sealed record NotifyDueResult(int Notified, int Failed);
 public sealed record JointVisitInput(Guid ManagerId, Guid? PlanItemId, Guid? VisitId, string? Note);
 public sealed record JointVisitView(Guid Id, Guid ManagerId, string ManagerName, Guid RequestedBy, string RequestedByName, Guid? PlanItemId, Guid? VisitId, string Status, string? Note, DateTimeOffset? DecidedAt, DateTimeOffset CreatedAt);
 public sealed record DecideJointRequest(bool Accept);
+/// <summary>A joint visit as the web app's manager screen shows it. Status: pending (requested), confirmed (accepted), declined or done.</summary>
+public sealed record JointDeskItem(Guid Id, Guid RepId, string RepName, string DoctorName, DateTimeOffset RequestedFor, string? Reason, string Status, DateTimeOffset? ProposedFor);
+public sealed record JointDeskPage(IReadOnlyList<JointDeskItem> Items, int Total);
+public sealed record ProposeJointRequest(DateTimeOffset? At);
 public enum JointOutcome { Ok, NotFound, WrongStatus }
 public sealed record UserBrief(Guid Id, string Name, bool Active, string Locale);
 
@@ -65,6 +69,10 @@ public interface IFieldWorkStore
     Task<JointVisitView?> GetJointAsync(Guid id, CancellationToken ct = default);
     Task<IReadOnlyList<JointVisitView>> ListJointAsync(Guid userId, bool asManager, string? status, CancellationToken ct = default);
     Task<JointOutcome> SetJointStatusAsync(Guid id, string from, string to, AuditRecord audit, CancellationToken ct = default);
+    Task<JointDeskPage> JointDeskAsync(Guid managerId, string? status, int skip, int take, CancellationToken ct = default);
+    Task<JointDeskItem?> JointDeskItemAsync(Guid id, CancellationToken ct = default);
+    /// <summary>Sets another time while the joint visit is still requested; WrongStatus once it was answered.</summary>
+    Task<JointOutcome> ProposeJointAsync(Guid id, DateTimeOffset at, AuditRecord audit, CancellationToken ct = default);
 
     // ratings
     Task<IReadOnlyList<Guid>> PresentedProductsAsync(Guid visitId, CancellationToken ct = default);

@@ -169,6 +169,45 @@ public sealed class FieldWorkService(IFieldWorkStore store, NotificationService 
         return AdminResult<JointVisitView>.Ok((await store.GetJointAsync(id, ct))!);
     }
 
+    /// <summary>The web app's names (pending, confirmed) next to the stored ones (requested, accepted).</summary>
+    public static string? JointStatusFilter(string? status) => Blank(status)?.ToLowerInvariant() switch
+    {
+        null => null, "pending" or "requested" => "requested", "confirmed" or "accepted" => "accepted", "declined" => "declined", "done" => "done", _ => "?"
+    };
+
+    /// <summary>The joint visits the caller was asked to join, open ones first, one page at a time (the web app's manager screen).</summary>
+    public async Task<AdminResult<JointDeskPage>> JointDeskAsync(string? status, int skip, int take, FieldCaller who, CancellationToken ct = default)
+    {
+        if (!who.CanDecideJoint) return Fail<JointDeskPage>(AdminError.Forbidden, "Only a manager lists the visits they were asked to join.");
+        var s = JointStatusFilter(status);
+        if (s == "?") return Fail<JointDeskPage>(AdminError.Invalid, "Unknown status.");
+        return AdminResult<JointDeskPage>.Ok(await store.JointDeskAsync(who.UserId, s, Math.Max(0, skip), Math.Clamp(take, 1, 100), ct));
+    }
+
+    /// <summary>The manager agrees to join (at the proposed time when they proposed one). Only the manager who was asked, only while it is open.</summary>
+    public async Task<AdminResult<JointDeskItem>> ConfirmJointAsync(Guid id, FieldCaller who, string? ip, CancellationToken ct = default)
+    {
+        var moved = await MoveJointAsync(id, who, "requested", "accepted", "joint_visit.confirm", ip, ct);
+        return moved.Succeeded ? AdminResult<JointDeskItem>.Ok((await store.JointDeskItemAsync(id, ct))!) : Fail<JointDeskItem>(moved.Error!.Value, moved.Message!);
+    }
+
+    /// <summary>The manager offers another time. The request stays open until the manager confirms it; a new proposal replaces the previous one.</summary>
+    public async Task<AdminResult<JointDeskItem>> ProposeJointAsync(Guid id, ProposeJointRequest r, FieldCaller who, string? ip, CancellationToken ct = default)
+    {
+        if (!who.CanDecideJoint) return Fail<JointDeskItem>(AdminError.Forbidden, "Only a manager answers a joint visit.");
+        if (r.At is not { } at) return Fail<JointDeskItem>(AdminError.Invalid, "Give the time you propose.");
+        if (at <= clock.GetUtcNow()) return Fail<JointDeskItem>(AdminError.Invalid, "The proposed time must be in the future.");
+        var j = await store.GetJointAsync(id, ct);
+        if (j is null || j.ManagerId != who.UserId) return Fail<JointDeskItem>(AdminError.NotFound, "Joint visit not found.");
+        switch (await store.ProposeJointAsync(id, at, new AuditRecord(who.UserId, "joint_visit.propose", "joint_visit", id.ToString(), AfterJson: Json(new { proposedFor = at }), Ip: ip), ct))
+        {
+            case JointOutcome.NotFound: return Fail<JointDeskItem>(AdminError.NotFound, "Joint visit not found.");
+            case JointOutcome.WrongStatus: return Fail<JointDeskItem>(AdminError.Conflict, $"A {j.Status} joint visit cannot get a new time.");
+        }
+        await TellAsync(j.RequestedBy, "joint_visit.proposed", new() { ["manager"] = j.ManagerName, ["at"] = at.ToString("yyyy-MM-dd HH:mm 'UTC'") }, "joint_visit", id, ct);
+        return AdminResult<JointDeskItem>.Ok((await store.JointDeskItemAsync(id, ct))!);
+    }
+
     // ---- visit ratings -----------------------------------------------------------------------------------------------------------------
 
     private async Task<AdminResult<VisitRef>> OwnVisitAsync(Guid visitId, FieldCaller who, CancellationToken ct)

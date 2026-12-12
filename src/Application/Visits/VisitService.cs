@@ -146,6 +146,13 @@ public sealed class VisitService(IVisitStore store)
         return v is null || !Sees(v, who) ? Fail<VisitDetail>(AdminError.NotFound, "Visit not found.") : AdminResult<VisitDetail>.Ok(await DetailOf(v, ct));
     }
 
+    /// <summary>The presentations shown in a visit; the same people who may open the visit may read them.</summary>
+    public async Task<AdminResult<IReadOnlyList<VisitPresentation>>> PresentationsAsync(Guid id, VisitCaller who, CancellationToken ct = default)
+    {
+        var v = await store.GetAsync(id, ct);
+        return v is null || !Sees(v, who) ? Fail<IReadOnlyList<VisitPresentation>>(AdminError.NotFound, "Visit not found.") : AdminResult<IReadOnlyList<VisitPresentation>>.Ok(await store.PresentationsAsync(id, ct));
+    }
+
     public async Task<AdminResult<VisitPage>> ListAsync(VisitQuery q, VisitCaller who, CancellationToken ct = default)
     {
         if (q.Status is not null && q.Status is not (VisitStatus.CheckedIn or VisitStatus.Completed)) return Fail<VisitPage>(AdminError.Invalid, "Unknown status.");
