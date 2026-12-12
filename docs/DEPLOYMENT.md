@@ -46,6 +46,8 @@ A section and key are joined with a double underscore (`Auth__JwtKey`).
 | `Storage__Root` | folder for uploaded documents | `/var/lib/axil-rep/files` |
 | `Registration__MaxFileBytes`, `Registration__RateLimitPerHour` | registration upload size and public rate limit | 5 MB, 20 |
 | `Hosting__TrustForwardedHeaders` | `true` when a reverse proxy sets `X-Forwarded-For`/`-Proto`; the audit log and rate limits then see the real client address | `false` |
+| `Cors__AllowedOrigins__0`, `__1`, ... | web addresses (scheme://host[:port], no path, no `*`) whose browser apps may call the API, e.g. the company's web app `https://app.company.example`. Not needed when the web app is served from the same origin as the API. A wrong value stops the API at startup | none (Development: `http://localhost:4200`) |
+| `OpenApi__Enabled` | `true` serves the OpenAPI document (`/openapi/v1.json`) and Swagger UI (`/swagger`); both list every endpoint, so leave it off on a public deployment unless the company wants it | `true` in Development, `false` elsewhere |
 | `ASPNETCORE_URLS` | listen address inside the container | `http://+:8080` |
 
 Not yet available: cloud file storage; it arrives with its task and will be added to this table. Browser push: the web app reads the public key from `GET /devices/web-push/public-key`, subscribes, and sends the subscription with `PUT /devices` (platform `web`, token = the subscription JSON). Replacing the key pair makes existing subscriptions unusable; people subscribe again.

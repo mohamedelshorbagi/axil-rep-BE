@@ -14,7 +14,7 @@ Status date: 2026-12-03. Versions in the pinned-packages table were read from Nu
 | Push | FCM through a notification sender interface | decided (defaults accepted 2026-12-03) |
 | Background jobs (point expiry, retries) | Hangfire with PostgreSQL storage | decided 2026-12-02; added by the first task that needs a job (not in AXILR-42) |
 | Tests | xUnit + Testcontainers for PostgreSQL | decided (defaults accepted 2026-12-03) |
-| API contract | OpenAPI | decided (defaults accepted 2026-12-03) |
+| API contract | OpenAPI, browsable with Swagger UI at `/swagger` | decided (defaults accepted 2026-12-03); Swagger UI approved 2026-12-12 |
 | Packaging | Container image | decided in principle (D2) |
 | CI | GitHub Actions: build and test on every PR | deferred by the owner; GitHub CI comes later |
 
@@ -41,6 +41,7 @@ On 2026-12-03 the project owner accepted every item Claude had proposed. GitHub 
 | Microsoft.AspNetCore.Authentication.JwtBearer | 10.0.15 | Api |
 | Microsoft.AspNetCore.OpenApi | 10.0.15 | Api |
 | Microsoft.AspNetCore.Mvc.Testing | 10.0.15 | tests |
+| Swashbuckle.AspNetCore.SwaggerUI | 11.0.1 | Api (Swagger UI page over the built-in OpenAPI document; approved by the owner on 2026-12-12) |
 | FirebaseAdmin | 3.7.1 | Infrastructure (FCM push adapter; approved by the owner on 2026-12-04) |
 | Npgsql | 10.0.4 | tests (raw SQL fixtures) |
 | xunit 2.9.3, xunit.runner.visualstudio 3.1.4, Microsoft.NET.Test.Sdk 17.14.1, coverlet.collector 6.0.4 | as listed | tests |

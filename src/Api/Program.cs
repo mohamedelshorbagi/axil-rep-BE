@@ -2,11 +2,13 @@ using System.Threading.RateLimiting;
 using AxilRep.Api.Admin;
 using AxilRep.Api.Auth;
 using AxilRep.Api.Config;
+using AxilRep.Api.Cors;
 using AxilRep.Api.Health;
 using AxilRep.Api.Catalog;
 using AxilRep.Api.MasterData;
 using AxilRep.Api.Marketing;
 using AxilRep.Api.Notifications;
+using AxilRep.Api.OpenApi;
 using AxilRep.Api.Returns;
 using AxilRep.Api.Targets;
 using AxilRep.Api.Points;
@@ -82,7 +84,10 @@ builder.Services.AddRateLimiter(o =>
         _ => new FixedWindowRateLimiterOptions { PermitLimit = registrationOptions.RateLimitPerHour, Window = TimeSpan.FromHours(1) }));
 });
 
-builder.Services.AddOpenApi();
+builder.Services.AddApiCors(builder.Configuration);
+
+var apiDocsEnabled = ApiDocs.IsEnabled(builder);
+if (apiDocsEnabled) builder.Services.AddApiDocs();
 
 var app = builder.Build();
 
@@ -95,11 +100,13 @@ if (builder.Configuration.GetValue<bool>("Hosting:TrustForwardedHeaders"))
     app.UseForwardedHeaders(forwarded);
 }
 
+// Before rate limits and authentication, so a preflight (OPTIONS) is answered without a token and does not use up a rate limit.
+app.UseApiCors();
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapOpenApi();
+if (apiDocsEnabled) app.MapApiDocs();
 app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 app.MapHealthEndpoints();
 app.MapAuthEndpoints();

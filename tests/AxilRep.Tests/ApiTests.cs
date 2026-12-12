@@ -20,6 +20,7 @@ namespace AxilRep.Tests;
 public class ApiFactory : WebApplicationFactory<Program>
 {
     protected virtual int LoginLimit => 100;
+    protected virtual bool ApiDocsEnabled => true;
 
     public FakeAuthStore Store { get; } = new();
     public FakeNotificationStore Notifications { get; } = new();
@@ -38,6 +39,7 @@ public class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Auth:JwtKey", "test-key-test-key-test-key-test-key-1234");
         builder.UseSetting("Auth:LoginRateLimitPerMinute", LoginLimit.ToString());
         builder.UseSetting("Sms:RetryIntervalSeconds", "0");
+        builder.UseSetting("OpenApi:Enabled", ApiDocsEnabled ? "true" : "false");
         builder.ConfigureServices(s =>
         {
             s.RemoveAll<IAuthStore>();
