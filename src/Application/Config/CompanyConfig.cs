@@ -17,6 +17,9 @@ public interface ICompanyConfigStore
     Task<IReadOnlyList<ModuleInfo>> GetModulesAsync(CancellationToken ct = default);
     /// <summary>Inserts or updates one setting (raw JSON). Used by the admin screens.</summary>
     Task SetSettingAsync(string key, string jsonValue, Guid? updatedBy, CancellationToken ct = default, AuditRecord? audit = null);
+    /// <summary>Inserts or updates several settings (raw JSON) and writes <paramref name="audit"/> exactly as given, in one transaction.
+    /// For values that must not reach the audit log (credentials): the caller describes the change itself.</summary>
+    Task SetSettingsAsync(IReadOnlyDictionary<string, string> jsonValues, Guid? updatedBy, AuditRecord audit, CancellationToken ct = default);
     /// <summary>False when the module code does not exist.</summary>
     /// <summary>When <paramref name="audit"/> is given the store fills before/after and writes it in the same transaction.</summary>
     Task<bool> SetModuleEnabledAsync(string code, bool enabled, Guid? updatedBy, CancellationToken ct = default, AuditRecord? audit = null);

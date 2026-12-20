@@ -29,6 +29,13 @@ public sealed class FakeConfigStore : ICompanyConfigStore
 
     public List<AuditRecord> Audits { get; } = [];
 
+    public Task SetSettingsAsync(IReadOnlyDictionary<string, string> jsonValues, Guid? updatedBy, AuditRecord audit, CancellationToken ct = default)
+    {
+        foreach (var (k, v) in jsonValues) Settings[k] = v;
+        Audits.Add(audit);
+        return Task.CompletedTask;
+    }
+
     public Task<bool> SetModuleEnabledAsync(string code, bool enabled, Guid? updatedBy, CancellationToken ct = default, AuditRecord? audit = null)
     {
         var i = Modules.FindIndex(m => m.Code == code);
@@ -167,6 +174,32 @@ public class EfCompanyConfigStoreTests
         // restore so other runs see the seeded defaults
         await store.SetSettingAsync("branding.company_name", "\"AXIL-REP\"", null);
         await store.SetModuleEnabledAsync("marketing", true, null);
+    }
+
+    [PgFact]
+    public async Task Several_settings_and_the_given_audit_row_are_written_together()
+    {
+        await using var db = NewDb();
+        var store = new EfCompanyConfigStore(db);
+        var admin = Guid.NewGuid();
+        await using (var c = new NpgsqlConnection(Conn))
+        {
+            await c.OpenAsync();
+            await new NpgsqlCommand($"INSERT INTO app_user (id, full_name, email) VALUES ('{admin}', 'A', '{admin:N}@t.com')", c).ExecuteNonQueryAsync();
+        }
+        var tag = Guid.NewGuid().ToString("N")[..8];
+        await store.SetSettingsAsync(new Dictionary<string, string> { [$"test_{tag}.provider"] = "\"google\"", [$"test_{tag}.api_key"] = "\"v1:sealed\"" }, admin,
+            new AuditRecord(admin, "provider.test.update", "company_setting", $"test_{tag}", AfterJson: "{\"keySet\":true}"));
+        await store.SetSettingsAsync(new Dictionary<string, string> { [$"test_{tag}.api_key"] = "null" }, admin,
+            new AuditRecord(admin, "provider.test.update", "company_setting", $"test_{tag}", AfterJson: "{\"keySet\":false}"));
+
+        await using var db2 = NewDb();
+        var s = await new EfCompanyConfigStore(db2).GetSettingsAsync([$"test_{tag}."]);
+        Assert.Equal("\"google\"", s[$"test_{tag}.provider"]);
+        Assert.Equal("null", s[$"test_{tag}.api_key"]);
+        var audits = await db2.AuditLog.Where(a => a.EntityId == $"test_{tag}").ToListAsync();
+        Assert.Equal(2, audits.Count);
+        Assert.DoesNotContain(audits, a => (a.AfterData ?? "").Contains("sealed") || (a.BeforeData ?? "").Contains("sealed"));   // written as given, values not copied in
     }
 
     [PgFact]

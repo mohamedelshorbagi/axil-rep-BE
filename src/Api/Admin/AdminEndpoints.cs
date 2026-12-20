@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using AxilRep.Application.Admin;
 using AxilRep.Application.Config;
+using AxilRep.Application.Providers;
 
 namespace AxilRep.Api.Admin;
 
@@ -69,6 +70,15 @@ public static class AdminEndpoints
         modules.MapPut("/{code}", async (string code, ActiveRequest r, CompanyConfigService cfg, ClaimsPrincipal me, HttpContext h, CancellationToken ct) =>
             await cfg.SetModuleEnabledAsync(code, r.Enabled, Actor(me), Ip(h), ct)
                 ? Results.NoContent() : Results.NotFound(new { error = "Module not found" }));
+
+        // Provider set-up per company. Keys are write-only: the responses say whether one is set and show its last four characters, never the key.
+        var providers = app.MapGroup("/admin/providers").WithTags("Admin").RequireAuthorization("perm:modules.manage");
+
+        providers.MapGet("/maps", async (MapsProviderService maps, CancellationToken ct) => Results.Ok(await maps.GetAsync(ct)));
+        providers.MapPut("/maps", async (MapsProviderInput r, MapsProviderService maps, ClaimsPrincipal me, HttpContext h, CancellationToken ct) =>
+            ToResult(await maps.SetAsync(r, Actor(me), Ip(h), ct)));
+        providers.MapPost("/maps/test", async (MapsProviderInput? r, MapsProviderService maps, CancellationToken ct) =>
+            ToResult(await maps.TestAsync(r, ct)));
 
         app.MapGet("/admin/audit", async (AdminService svc, string? entityType, string? entityId, Guid? actor, string? action,
                 DateTimeOffset? from, DateTimeOffset? to, int? skip, int? take, CancellationToken ct) =>
