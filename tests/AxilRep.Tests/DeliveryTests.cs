@@ -11,6 +11,7 @@ namespace AxilRep.Tests;
 internal sealed class FakeDeliveryStore : IDeliveryStore
 {
     public decimal Radius { get; set; } = 50;
+    public decimal MaxAccuracy { get; set; } = 100;
     public Dictionary<Guid, DeliveryView> Items { get; } = [];
     public Dictionary<Guid, List<CheckInView>> CheckIns { get; } = [];
     public Dictionary<Guid, Guid> ClientIds { get; } = [];
@@ -19,6 +20,7 @@ internal sealed class FakeDeliveryStore : IDeliveryStore
     public List<AuditRecord> Audits { get; } = [];
 
     public Task<decimal> RadiusAsync(CancellationToken ct = default) => Task.FromResult(Radius);
+    public Task<decimal> MaxAccuracyAsync(CancellationToken ct = default) => Task.FromResult(MaxAccuracy);
     public Task<DeliveryView?> GetAsync(Guid id, CancellationToken ct = default) =>
         Task.FromResult(Items.TryGetValue(id, out var d) ? d with { CheckInCount = CheckIns.GetValueOrDefault(id)?.Count ?? 0, PhotoCount = Photos.GetValueOrDefault(id)?.Count ?? 0 } : null);
     public Task<DeliveryPage> ListAsync(DeliveryQuery q, Guid? onlyRep, IReadOnlyList<Guid>? areas, CancellationToken ct = default)
@@ -67,7 +69,7 @@ public class DeliveryServiceTests
         _s.Items[_id] = new DeliveryView(_id, Guid.NewGuid(), 1001, Guid.NewGuid(), "Ph", _area, Lat, Lng, 500m, _rep, "Rep", DeliveryStatus.Assigned, DateTimeOffset.UtcNow, null, 0, 0, false);
     }
 
-    private static DeliveryCheckInInput At(decimal lat, string? reason = null, Guid? c = null, bool mock = false) => new(c, lat, Lng, 5, null, mock, reason);
+    private static DeliveryCheckInInput At(decimal lat, string? reason = null, Guid? c = null, bool mock = false, decimal? accuracy = 5) => new(c, lat, Lng, accuracy, null, mock, reason);
 
     [Fact] public async Task Check_in_inside_the_zone_is_not_flagged()
     {
@@ -100,6 +102,19 @@ public class DeliveryServiceTests
         _s.Items[_id] = _s.Items[_id] with { Latitude = null, Longitude = null };
         Assert.Equal(AdminError.Invalid, (await _svc.CheckInAsync(_id, At(Lat), Rep, null)).Error);
         Assert.True((await _svc.CheckInAsync(_id, At(Lat, "no map"), Rep, null)).Succeeded);
+    }
+    [Fact] public async Task A_weak_or_missing_gps_accuracy_needs_a_reason_and_is_flagged()
+    {
+        var weak = await _svc.CheckInAsync(_id, At(Lat, accuracy: 250), Rep, null);
+        Assert.Equal(AdminError.Invalid, weak.Error); Assert.Contains("250 m", weak.Message);
+        Assert.Equal(AdminError.Invalid, (await _svc.CheckInAsync(_id, At(Lat, accuracy: null), Rep, null)).Error);
+        var r = await _svc.CheckInAsync(_id, At(Lat, "inside a mall", accuracy: 250), Rep, null);
+        Assert.False(r.Value!.CheckIn.WithinZone); Assert.True(_s.Items[_id].Flagged);
+    }
+    [Fact] public async Task The_accuracy_limit_comes_from_the_setting()
+    {
+        _s.MaxAccuracy = 300;
+        Assert.True((await _svc.CheckInAsync(_id, At(Lat, accuracy: 250), Rep, null)).Value!.CheckIn.WithinZone);
     }
     [Fact] public async Task The_same_client_check_in_is_returned_not_stored_again()
     {
@@ -198,6 +213,7 @@ public class EfDeliveryStoreTests
         await using var db = NewDb(); var store = new EfDeliveryStore(db); var ev = new RecordingEvents(); var svc = new DeliveryService(store, ev);
         var who = new DeliveryCaller(rep, true, false, []);
         Assert.Equal(50m, await store.RadiusAsync());
+        Assert.Equal(100m, await store.MaxAccuracyAsync());
         Assert.Single((await svc.ListAsync(new(null, null, null, null, null, false, 0, 20), who, default)).Value!.Items);
 
         Assert.Equal(AdminError.Invalid, (await svc.DeliverAsync(asg, new(null), who, null)).Error);

@@ -10,6 +10,7 @@ namespace AxilRep.Tests;
 internal sealed class FakeVisitStore : IVisitStore
 {
     public decimal Radius { get; set; } = 200;
+    public decimal MaxAccuracy { get; set; } = 100;
     public Dictionary<Guid, VisitPlace> Doctors { get; } = [];
     public Dictionary<Guid, VisitPlace> Pharmacies { get; } = [];
     public HashSet<(Guid Rep, Guid Doctor)> Assigned { get; } = [];
@@ -26,6 +27,7 @@ internal sealed class FakeVisitStore : IVisitStore
     public List<AuditRecord> Audits { get; } = [];
 
     public Task<decimal> RadiusAsync(CancellationToken ct = default) => Task.FromResult(Radius);
+    public Task<decimal> MaxAccuracyAsync(CancellationToken ct = default) => Task.FromResult(MaxAccuracy);
     public List<VisitPresentation> Presented { get; } = [];
     public Task<IReadOnlyList<VisitPresentation>> PresentationsAsync(Guid visitId, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<VisitPresentation>>(Presented);
     public Task<VisitPlace?> DoctorAsync(Guid id, CancellationToken ct = default) => Task.FromResult(Doctors.GetValueOrDefault(id));
@@ -90,8 +92,8 @@ public class VisitServiceTests
         _s.PharmacyAccess.Add((_rep, _pharmacy));
     }
 
-    private CheckInInput In(decimal lat = Lat, decimal lng = Lng, Guid? client = null, string? reason = null, bool mock = false, Guid? plan = null) =>
-        new(client ?? Guid.NewGuid(), _doctor, null, plan, lat, lng, 10, null, mock, reason);
+    private CheckInInput In(decimal lat = Lat, decimal lng = Lng, Guid? client = null, string? reason = null, bool mock = false, Guid? plan = null, decimal? accuracy = 10) =>
+        new(client ?? Guid.NewGuid(), _doctor, null, plan, lat, lng, accuracy, null, mock, reason);
 
     [Fact]
     public void The_distance_is_in_metres()
@@ -134,12 +136,56 @@ public class VisitServiceTests
     }
 
     [Fact]
-    public async Task A_place_without_a_position_is_kept_without_a_distance_and_not_flagged()
+    public async Task A_place_without_a_position_needs_a_reason_and_is_kept_without_a_distance_and_flagged()
     {
-        var r = await _svc.CheckInAsync(new(Guid.NewGuid(), null, _pharmacy, null, 31m, 32m, null, null, false, null), Rep, null);
+        var bad = await _svc.CheckInAsync(new(Guid.NewGuid(), null, _pharmacy, null, 31m, 32m, 10, null, false, null), Rep, null);
+        Assert.Equal(AdminError.Invalid, bad.Error);
+        Assert.Contains("no saved position", bad.Message);
+        Assert.Empty(_s.Visits);
+        var r = await _svc.CheckInAsync(new(Guid.NewGuid(), null, _pharmacy, null, 31m, 32m, 10, null, false, "New pharmacy, not on the map"), Rep, null);
         Assert.Null(r.Value!.Visit.DistanceM);
-        Assert.True(r.Value.Visit.WithinZone);
+        Assert.False(r.Value.Visit.WithinZone);
+        Assert.Single((await _svc.ListAsync(new VisitQuery(null, null, null, null, null, null, true, 0, 20), Rep, default)).Value!.Items);
     }
+
+    [Fact]
+    public async Task A_weak_gps_fix_inside_the_zone_needs_a_reason_and_is_then_flagged()
+    {
+        var bad = await _svc.CheckInAsync(In(30.001m, accuracy: 1500), Rep, null);
+        Assert.Equal(AdminError.Invalid, bad.Error);
+        Assert.Contains("1500 m", bad.Message);
+        Assert.Empty(_s.Visits);
+        var ok = await _svc.CheckInAsync(In(30.001m, accuracy: 1500, reason: "Indoors, weak signal"), Rep, null);
+        Assert.False(ok.Value!.Visit.WithinZone);
+        Assert.Equal(1500m, ok.Value.Visit.AccuracyM);
+    }
+
+    [Fact]
+    public async Task A_check_in_without_accuracy_needs_a_reason()
+    {
+        Assert.Equal(AdminError.Invalid, (await _svc.CheckInAsync(In(accuracy: null), Rep, null)).Error);
+        Assert.False((await _svc.CheckInAsync(In(accuracy: null, reason: "Old phone"), Rep, null)).Value!.Visit.WithinZone);
+    }
+
+    [Fact]
+    public async Task The_accuracy_limit_is_the_company_setting()
+    {
+        Assert.True((await _svc.CheckInAsync(In(accuracy: 100), Rep, null)).Value!.Visit.WithinZone);   // the limit itself is accepted
+        _s.MaxAccuracy = 30;
+        Assert.Equal(AdminError.Invalid, (await _svc.CheckInAsync(In(accuracy: 31), Rep, null)).Error);
+        Assert.True((await _svc.CheckInAsync(In(accuracy: 30), Rep, null)).Value!.Visit.WithinZone);
+    }
+
+    [Theory]
+    [InlineData(null, 10.0, ZoneOutcome.UnknownPlace)]
+    [InlineData(250.0, 10.0, ZoneOutcome.TooFar)]
+    [InlineData(250.0, null, ZoneOutcome.TooFar)]
+    [InlineData(150.0, 101.0, ZoneOutcome.WeakGps)]
+    [InlineData(150.0, null, ZoneOutcome.WeakGps)]
+    [InlineData(200.0, 100.0, ZoneOutcome.Within)]
+    [InlineData(0.0, 0.0, ZoneOutcome.Within)]
+    public void The_zone_rule_judges_position_distance_and_accuracy(double? distance, double? accuracy, ZoneOutcome expected) =>
+        Assert.Equal(expected, CheckInZone.Judge((decimal?)distance, 200m, (decimal?)accuracy, 100m));
 
     [Fact]
     public async Task A_mock_location_is_stored_as_a_flag()
@@ -299,6 +345,7 @@ public class EfVisitStoreTests
         await using var db = NewDb(); var store = new EfVisitStore(db); var svc = new VisitService(store);
         var who = new VisitCaller(rep, true, false, []);
         Assert.Equal(200m, await store.RadiusAsync());
+        Assert.Equal(100m, await store.MaxAccuracyAsync());
 
         var client = Guid.NewGuid();
         var inn = new CheckInInput(client, doctor, null, null, 30.0005m, 31.0m, 8, DateTimeOffset.UtcNow.AddMinutes(-3), false, null);
@@ -358,10 +405,13 @@ public class EfVisitStoreTests
         Assert.Equal(PlanItemCheck.WrongPlace, await store.PlanItemAsync(item, rep, d2, null));
         Assert.Equal(PlanItemCheck.NotFound, await store.PlanItemAsync(item, await UserAsync(), d1, null));
         Assert.Equal(PlanItemCheck.Ok, await store.PlanItemAsync(item, rep, d1, null));
-        var v = await svc.CheckInAsync(new(Guid.NewGuid(), d1, null, item, 30m, 31m, null, null, false, null), who, null);
+        // the doctors have no saved position, so a check-in needs a reason and is flagged
+        Assert.Equal(AdminError.Invalid, (await svc.CheckInAsync(new(Guid.NewGuid(), d1, null, item, 30m, 31m, 10, null, false, null), who, null)).Error);
+        var v = await svc.CheckInAsync(new(Guid.NewGuid(), d1, null, item, 30m, 31m, 10, null, false, "Clinic not on the map"), who, null);
         Assert.True(v.Succeeded);
+        Assert.False(v.Value!.Visit.WithinZone);
         Assert.Equal(item, v.Value!.Visit.PlanItemId);
         Assert.Equal(PlanItemCheck.AlreadyVisited, await store.PlanItemAsync(item, rep, d1, null));
-        Assert.Equal(AdminError.Conflict, (await svc.CheckInAsync(new(Guid.NewGuid(), d1, null, item, 30m, 31m, null, null, false, null), who, null)).Error);
+        Assert.Equal(AdminError.Conflict, (await svc.CheckInAsync(new(Guid.NewGuid(), d1, null, item, 30m, 31m, 10, null, false, "Clinic not on the map"), who, null)).Error);
     }
 }

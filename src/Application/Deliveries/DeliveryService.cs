@@ -7,7 +7,8 @@ namespace AxilRep.Application.Deliveries;
 
 /// <summary>
 /// The delivery rep's work on an order the warehouse dispatched: check in at the pharmacy (the server measures the distance, zone `gps.sales_checkin_radius_m`, 50 m by default),
-/// attach proof-of-delivery photos and mark it delivered, which also moves the order to delivered. A farther check-in needs a reason and is flagged for the supervisor, as is a mock location.
+/// attach proof-of-delivery photos and mark it delivered, which also moves the order to delivered. A farther check-in needs a reason and is flagged for the supervisor, as is a mock location;
+/// a pharmacy with no saved position or a weak GPS fix counts as outside the zone (see <see cref="CheckInZone"/>).
 /// Every check-in is kept. Sending the same check-in or the same delivery again changes nothing.
 /// </summary>
 public sealed class DeliveryService(IDeliveryStore store, IOrderEvents events)
@@ -53,16 +54,19 @@ public sealed class DeliveryService(IDeliveryStore store, IOrderEvents events)
         if (i.ClientCheckinId is { } c && await store.CheckInByClientIdAsync(id, c, ct) is { } same) return AdminResult<CheckInResult>.Ok(new(same, true));
         if (d!.Status is not (DeliveryStatus.Assigned or DeliveryStatus.CheckedIn)) return Fail<CheckInResult>(AdminError.Conflict, $"A {d.Status.Replace('_', ' ')} delivery takes no check-in.");
 
-        // a pharmacy with no saved position cannot be measured: the check-in is kept as outside the zone, so it needs a reason and the supervisor sees it
-        decimal distance = d.Latitude is { } la && d.Longitude is { } lo ? Math.Round((decimal)VisitService.DistanceM((double)i.Latitude, (double)i.Longitude, (double)la, (double)lo), 2) : 0m;
-        var known = d.Latitude is not null;
+        // a pharmacy with no saved position cannot be measured, and a weak GPS fix proves nothing: both are kept as outside the zone, so they need a reason and the supervisor sees them
+        decimal? measured = d.Latitude is { } la && d.Longitude is { } lo ? Math.Round((decimal)VisitService.DistanceM((double)i.Latitude, (double)i.Longitude, (double)la, (double)lo), 2) : null;
+        var known = measured is not null;
+        var distance = measured ?? 0m;
         var radius = await store.RadiusAsync(ct);
-        var within = known && distance <= radius;
+        var maxAccuracy = await store.MaxAccuracyAsync(ct);
+        var zone = CheckInZone.Judge(measured, radius, i.AccuracyM, maxAccuracy);
+        var within = zone == ZoneOutcome.Within;
         if (!within && reason is null)
-            return Fail<CheckInResult>(AdminError.Invalid, known ? $"You are {distance:0} m from the pharmacy (the zone is {radius:0} m). Write a reason to check in." : "The pharmacy has no saved position. Write a reason to check in.");
+            return Fail<CheckInResult>(AdminError.Invalid, CheckInZone.NeedsReason(zone, "the pharmacy", measured, radius, i.AccuracyM, maxAccuracy));
 
         var (o, ci) = await store.AddCheckInAsync(id, who.UserId, i, distance, within, reason,
-            new AuditRecord(who.UserId, "delivery.check_in", "delivery", id.ToString(), AfterJson: Json(new { distance, within, i.MockLocation, known }), Ip: ip), ct);
+            new AuditRecord(who.UserId, "delivery.check_in", "delivery", id.ToString(), AfterJson: Json(new { distance, within, zone = zone.ToString(), i.AccuracyM, i.MockLocation, known }), Ip: ip), ct);
         return o switch
         {
             DeliveryWrite.Ok => AdminResult<CheckInResult>.Ok(new(ci!, false)),

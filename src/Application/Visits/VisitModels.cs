@@ -32,6 +32,8 @@ public enum VisitWrite { Ok, NotFound, Locked, Duplicate, UnknownProduct, WouldG
 public interface IVisitStore
 {
     Task<decimal> RadiusAsync(CancellationToken ct = default);
+    /// <summary>The worst GPS accuracy (metres) a check-in may report and still count as inside the zone: setting `gps.max_accuracy_m`, default 100.</summary>
+    Task<decimal> MaxAccuracyAsync(CancellationToken ct = default);
     Task<VisitPlace?> DoctorAsync(Guid id, CancellationToken ct = default);
     Task<VisitPlace?> PharmacyAsync(Guid id, CancellationToken ct = default);
     Task<bool> RepHasDoctorAsync(Guid rep, Guid doctorId, CancellationToken ct = default);

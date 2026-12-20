@@ -1,6 +1,6 @@
 # Progress — axil-rep-BE
 
-- Last updated: 2026-12-12
+- Last updated: 2026-12-21
 - Repository: axil-rep-BE (https://github.com/mohamedelshorbagi/axil-rep-BE)
 - Source of truth for tasks: Plane project `axil-rep` (identifier `AXILR`)
 - Status terms (identical in all five repos): Backlog, Ready for Development, In Progress, In Review, Changes Requested, Ready to Merge, Done, Blocked. A task is Completed only when its PR is merged into `dev`.
@@ -283,3 +283,10 @@ Foundation first, after the scaffold/stack approval and `dev` exist: the tasks o
 - `GET /visits/{id}/presentations` (the visit's rep or a supervisor who may open the visit): decks shown with seconds per slide added up.
 - Known gaps: no create route for sample requests (field app task); `weekPlans.dueDate` is always null (no deadline setting); approving a sample request does not take units out of warehouse stock (same as the existing allocation); team scope uses the manager tree while older services use areas; the district permission grants come from the DB seed and should be confirmed.
 - Tests: `DistrictTests` (9, real PostgreSQL 18) and `DistrictApiTests` (14: sign-in and permission on every route). Full suite 888 passing on PostgreSQL 18.7 with the V001-V027 schema.
+
+## AXILR-197 - Check-in zone gaps (bugfix, In Review)
+- Branch `bugfix/AXILR-197-checkin-zone-gaps`. Follow-up to AXILR-81 and AXILR-69. No schema change, no new dependency. Maps provider (Google Distance Matrix) is not involved: the zone check is a server-side straight-line distance.
+- One rule for medical rep visits and delivery check-ins (`CheckInZone`): a check-in counts as inside the zone only when the place has a saved position, the distance is within the zone radius, and the phone reported an accuracy no worse than the company setting `gps.max_accuracy_m` (default 100 m, read from `company_setting`, fallback in code). Anything else needs a reason and is flagged (`within_zone` false); the message says why (distance, no saved position, weak or missing GPS accuracy). The audit row records the outcome and the accuracy.
+- Behaviour change: a visit to a doctor or pharmacy with no saved position used to be stored as inside the zone and not flagged; it now needs a reason and is flagged, like delivery. A check-in without `accuracyM` now needs a reason.
+- Not done: `gps.max_accuracy_m` is not yet in axil-rep-DB `seed/R__company_defaults.sql` (the code default applies until it is); no map pin picker for clinic positions in the web app (axil-rep-FE).
+- Tests: `VisitTests` and `DeliveryTests` (new: no-position place, weak and missing accuracy, accuracy setting, the zone rule for every outcome; real-DB flows updated). Checks run: `dotnet build` 0 errors; `dotnet test` 769 passed, 143 skipped (no PostgreSQL on this machine, so the real-database tests did not run), 0 failed.

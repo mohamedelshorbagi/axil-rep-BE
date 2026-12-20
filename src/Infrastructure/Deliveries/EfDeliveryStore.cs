@@ -1,5 +1,6 @@
 using AxilRep.Application.Admin;
 using AxilRep.Application.Deliveries;
+using AxilRep.Application.Visits;
 using AxilRep.Infrastructure.Admin;
 using AxilRep.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -26,6 +27,12 @@ public sealed class EfDeliveryStore(AxilDbContext db) : IDeliveryStore
     {
         var raw = (await db.Database.SqlQueryRaw<string>("SELECT value #>> '{{}}' AS \"Value\" FROM company_setting WHERE key = 'gps.sales_checkin_radius_m' AND jsonb_typeof(value) = 'number'").ToListAsync(ct)).FirstOrDefault();
         return decimal.TryParse(raw, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var r) && r > 0 ? r : 50m;
+    }
+
+    public async Task<decimal> MaxAccuracyAsync(CancellationToken ct = default)
+    {
+        var raw = (await db.Database.SqlQueryRaw<string>("SELECT value #>> '{{}}' AS \"Value\" FROM company_setting WHERE key = 'gps.max_accuracy_m' AND jsonb_typeof(value) = 'number'").ToListAsync(ct)).FirstOrDefault();
+        return decimal.TryParse(raw, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var r) && r > 0 ? r : CheckInZone.DefaultMaxAccuracyM;
     }
 
     public async Task<DeliveryView?> GetAsync(Guid id, CancellationToken ct = default) =>
