@@ -26,6 +26,8 @@ public enum DeliveryWrite { Ok, NotFound, WrongState, Duplicate }
 public interface IDeliveryStore
 {
     Task<decimal> RadiusAsync(CancellationToken ct = default);
+    /// <summary>The worst GPS accuracy (metres) a check-in may report and still count as inside the zone: setting `gps.max_accuracy_m`, default 100.</summary>
+    Task<decimal> MaxAccuracyAsync(CancellationToken ct = default);
     Task<DeliveryView?> GetAsync(Guid id, CancellationToken ct = default);
     Task<DeliveryPage> ListAsync(DeliveryQuery q, Guid? onlyRep, IReadOnlyList<Guid>? areas, CancellationToken ct = default);
     Task<IReadOnlyList<CheckInView>> CheckInsAsync(Guid assignmentId, CancellationToken ct = default);

@@ -26,6 +26,12 @@ public sealed class EfVisitStore(AxilDbContext db) : IVisitStore
         return decimal.TryParse(raw, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var r) && r > 0 ? r : 200m;
     }
 
+    public async Task<decimal> MaxAccuracyAsync(CancellationToken ct = default)
+    {
+        var raw = (await db.Database.SqlQueryRaw<string>("SELECT value #>> '{{}}' AS \"Value\" FROM company_setting WHERE key = 'gps.max_accuracy_m' AND jsonb_typeof(value) = 'number'").ToListAsync(ct)).FirstOrDefault();
+        return decimal.TryParse(raw, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var r) && r > 0 ? r : CheckInZone.DefaultMaxAccuracyM;
+    }
+
     public async Task<VisitPlace?> DoctorAsync(Guid id, CancellationToken ct = default) =>
         (await db.Database.SqlQuery<VisitPlace>($"""SELECT id AS "Id", area_id AS "AreaId", latitude AS "Latitude", longitude AS "Longitude", active AS "Active" FROM doctor WHERE id = {id}""").ToListAsync(ct)).SingleOrDefault();
 
