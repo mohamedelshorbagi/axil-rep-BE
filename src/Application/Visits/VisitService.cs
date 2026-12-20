@@ -7,7 +7,8 @@ namespace AxilRep.Application.Visits;
 /// <summary>
 /// A medical rep's visit to a doctor or a pharmacy: GPS check-in (the server measures the distance and the zone radius is a company setting, default 200 m),
 /// the call report, samples handed over (taken from the rep's sample balance, never below zero), voice notes and completion with the receiver's signature.
-/// A check-in is stored once however often it is sent (client visit id). A check-in outside the zone needs a reason and is flagged for the supervisor, as is a mock location.
+/// A check-in is stored once however often it is sent (client visit id). A check-in outside the zone needs a reason and is flagged for the supervisor, as is a mock location;
+/// a place with no saved position or a weak GPS fix counts as outside the zone (see <see cref="CheckInZone"/>).
 /// </summary>
 public sealed class VisitService(IVisitStore store)
 {
@@ -60,15 +61,18 @@ public sealed class VisitService(IVisitStore store)
             if (c == PlanItemCheck.AlreadyVisited) return Fail<CheckInResult>(AdminError.Conflict, "That planned visit already has a visit.");
         }
 
-        // a place without a saved position cannot be measured: the visit is kept without a distance and is not flagged
+        // a place without a saved position cannot be measured, and a weak GPS fix proves nothing: both count as outside the zone (reason required, flagged)
         decimal? distance = place.Latitude is { } la && place.Longitude is { } lo ? Math.Round((decimal)DistanceM((double)i.Latitude, (double)i.Longitude, (double)la, (double)lo), 2) : null;
         var radius = await store.RadiusAsync(ct);
-        var within = distance is null || distance <= radius;
-        if (!within && reason is null) return Fail<CheckInResult>(AdminError.Invalid, $"You are {distance:0} m away (the zone is {radius:0} m). Write a reason to check in.");
+        var maxAccuracy = await store.MaxAccuracyAsync(ct);
+        var zone = CheckInZone.Judge(distance, radius, i.AccuracyM, maxAccuracy);
+        var within = zone == ZoneOutcome.Within;
+        if (!within && reason is null)
+            return Fail<CheckInResult>(AdminError.Invalid, CheckInZone.NeedsReason(zone, i.DoctorId is not null ? "the doctor's clinic" : "the pharmacy", distance, radius, i.AccuracyM, maxAccuracy));
 
         var id = Guid.NewGuid();
         var ok = await store.CreateAsync(id, who.UserId, i, distance, within, reason,
-            new AuditRecord(who.UserId, "visit.check_in", "visit", id.ToString(), AfterJson: Json(new { i.DoctorId, i.PharmacyId, distance, within, i.MockLocation }), Ip: ip), ct);
+            new AuditRecord(who.UserId, "visit.check_in", "visit", id.ToString(), AfterJson: Json(new { i.DoctorId, i.PharmacyId, distance, within, zone = zone.ToString(), i.AccuracyM, i.MockLocation }), Ip: ip), ct);
         if (!ok) return Fail<CheckInResult>(AdminError.Conflict, "That planned visit already has a visit.");
         return AdminResult<CheckInResult>.Ok(new((await store.GetAsync(id, ct))!, false));
     }
