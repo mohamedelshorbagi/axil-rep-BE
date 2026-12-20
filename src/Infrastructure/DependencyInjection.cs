@@ -49,6 +49,8 @@ using AxilRep.Infrastructure.District;
 using AxilRep.Infrastructure.Decks;
 using AxilRep.Infrastructure.FieldWork;
 using AxilRep.Infrastructure.Maps;
+using AxilRep.Infrastructure.Secrets;
+using AxilRep.Application.Providers;
 using AxilRep.Infrastructure.Notifications.WebPush;
 using AxilRep.Infrastructure.OnBehalf;
 using AxilRep.Infrastructure.Reports;
@@ -230,17 +232,17 @@ public static class DependencyInjection
         services.AddScoped<PlanService>();
         services.AddScoped<IPlanPointStore, EfPlanPointStore>();
         services.AddScoped<PlanOptionService>();
+        // Maps: an admin sets the provider and key in company settings (/admin/providers/maps); configuration is the fallback until they do.
         var maps = config.GetSection(MapsOptions.SectionName).Get<MapsOptions>() ?? new MapsOptions();
-        switch (maps.Provider.ToLowerInvariant())
-        {
-            case "none": services.AddSingleton<IRoadDistanceProvider, NoRoadDistanceProvider>(); break;
-            case "google":
-                if (string.IsNullOrWhiteSpace(maps.ApiKey)) throw new InvalidOperationException("Maps:ApiKey must be set when Maps:Provider is google.");
-                services.AddSingleton(maps);
-                services.AddSingleton<IRoadDistanceProvider>(_ => new GoogleRoadDistanceProvider(new HttpClient { Timeout = TimeSpan.FromSeconds(15) }, maps));
-                break;
-            default: throw new InvalidOperationException($"Unknown maps provider '{maps.Provider}'. Set Maps:Provider to none or google.");
-        }
+        var mapsProvider = maps.Provider.Trim().ToLowerInvariant();
+        if (!MapsProviderService.Providers.Contains(mapsProvider)) throw new InvalidOperationException($"Unknown maps provider '{maps.Provider}'. Set Maps:Provider to none or google.");
+        if (mapsProvider == "google" && string.IsNullOrWhiteSpace(maps.ApiKey)) throw new InvalidOperationException("Maps:ApiKey must be set when Maps:Provider is google.");
+        services.AddSingleton(new MapsDefaults(mapsProvider, string.IsNullOrWhiteSpace(maps.ApiKey) ? null : maps.ApiKey));
+        services.AddSingleton<ISecretProtector>(AesGcmSecretProtector.FromConfig(config[AesGcmSecretProtector.ConfigKey]));
+        services.AddSingleton(new MapsHttp(new HttpClient { Timeout = TimeSpan.FromSeconds(15) }));
+        services.AddScoped<IMapsKeyTester, MapsKeyTester>();
+        services.AddScoped<MapsProviderService>();
+        services.AddScoped<IRoadDistanceProvider, CompanyRoadDistanceProvider>();
         return services;
     }
 }

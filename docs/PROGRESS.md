@@ -1,6 +1,6 @@
 # Progress — axil-rep-BE
 
-- Last updated: 2026-12-12
+- Last updated: 2026-12-21
 - Repository: axil-rep-BE (https://github.com/mohamedelshorbagi/axil-rep-BE)
 - Source of truth for tasks: Plane project `axil-rep` (identifier `AXILR`)
 - Status terms (identical in all five repos): Backlog, Ready for Development, In Progress, In Review, Changes Requested, Ready to Merge, Done, Blocked. A task is Completed only when its PR is merged into `dev`.
@@ -283,3 +283,11 @@ Foundation first, after the scaffold/stack approval and `dev` exist: the tasks o
 - `GET /visits/{id}/presentations` (the visit's rep or a supervisor who may open the visit): decks shown with seconds per slide added up.
 - Known gaps: no create route for sample requests (field app task); `weekPlans.dueDate` is always null (no deadline setting); approving a sample request does not take units out of warehouse stock (same as the existing allocation); team scope uses the manager tree while older services use areas; the district permission grants come from the DB seed and should be confirmed.
 - Tests: `DistrictTests` (9, real PostgreSQL 18) and `DistrictApiTests` (14: sign-in and permission on every route). Full suite 888 passing on PostgreSQL 18.7 with the V001-V027 schema.
+
+## AXILR-198 - Maps provider set-up in company settings (In Review)
+- Branch `feature/AXILR-198-maps-provider-settings`. No schema change, no new dependency (AES-GCM from .NET).
+- `GET /admin/providers/maps` (provider, `keySet`, `keyHint` = last four characters, `source` settings or configuration, `canStoreKeys`, `warning`), `PUT /admin/providers/maps` `{provider, apiKey}` (`none` or `google`; no `apiKey` keeps the saved key, `""` removes it, google needs a key; 20-200 characters, no spaces), `POST /admin/providers/maps/test` (optional `{provider, apiKey}`, else the saved values; one Distance Matrix request, returns Google's status and message, saves nothing). Permission `modules.manage` (a dedicated permission needs an axil-rep-DB seed change).
+- Stored as `maps.provider` and `maps.api_key` in `company_setting`. The key is encrypted with AES-256-GCM under `Secrets:Key` (the setting name is bound as associated data); without `Secrets:Key` a key cannot be saved. The key is never returned, logged or written to the audit log: the audit row (`provider.maps.update`) records provider, whether a key is set, its hint and whether it changed. New store method `SetSettingsAsync` writes several settings and the given audit row in one transaction.
+- The road distance provider (`CompanyRoadDistanceProvider`) reads the settings on every plan generation, so a change needs no restart; until `maps.provider` is saved, `Maps:Provider`/`Maps:ApiKey` from configuration apply as before (still validated at startup).
+- Not done: no web screen for it (axil-rep-FE); SMS and push credentials still come from configuration; a browser Maps JavaScript key for map display is not handled.
+- Tests: `MapsProviderTests` (encryption round trip, tamper and wrong key, fallback, encrypt-at-rest, hint only, audit without key, keep/remove key, bad input, no master key, unreadable key, test endpoint scrubs the key, provider follows settings without restart, Google answer parsing; API: 401/403 and the full admin flow) and a real-DB `EfCompanyConfigStoreTests` case for `SetSettingsAsync`. Checks run: `dotnet build` 0 errors; `dotnet test` 775 passed, 144 skipped (no PostgreSQL on this machine, so the real-database tests did not run), 0 failed.

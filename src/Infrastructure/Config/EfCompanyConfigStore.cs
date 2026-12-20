@@ -29,6 +29,19 @@ public sealed class EfCompanyConfigStore(AxilDbContext db) : ICompanyConfigStore
         await db.SaveChangesAsync(ct);
     }
 
+    public async Task SetSettingsAsync(IReadOnlyDictionary<string, string> jsonValues, Guid? updatedBy, AuditRecord audit, CancellationToken ct = default)
+    {
+        var keys = jsonValues.Keys.ToList();
+        var rows = await db.CompanySettings.Where(s => keys.Contains(s.Key)).ToDictionaryAsync(s => s.Key, ct);
+        foreach (var (key, value) in jsonValues)
+        {
+            if (rows.TryGetValue(key, out var row)) { row.Value = value; row.UpdatedBy = updatedBy; row.UpdatedAt = DateTimeOffset.UtcNow; }
+            else db.CompanySettings.Add(new CompanySettingRow { Key = key, Value = value, UpdatedBy = updatedBy, UpdatedAt = DateTimeOffset.UtcNow });
+        }
+        db.AuditLog.Add(EfAdminStore.ToRow(audit));
+        await db.SaveChangesAsync(ct);
+    }
+
     public async Task<bool> SetModuleEnabledAsync(string code, bool enabled, Guid? updatedBy, CancellationToken ct = default, AuditRecord? audit = null)
     {
         var row = await db.AppModules.FirstOrDefaultAsync(m => m.Code == code, ct);

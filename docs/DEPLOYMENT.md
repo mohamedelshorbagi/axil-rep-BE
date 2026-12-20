@@ -42,7 +42,8 @@ A section and key are joined with a double underscore (`Auth__JwtKey`).
 | `Push__WebPush__PublicKey`, `Push__WebPush__PrivateKey` | the company's VAPID key pair for browser notifications (both, or neither). Make a pair once with `dotnet AxilRep.Api.dll --generate-vapid-keys` (in the container: `docker run --rm axil-rep-be --generate-vapid-keys`) and keep the private key secret | none (browser push off) |
 | `Push__WebPush__Subject` | contact the push services can use, `mailto:` or `https:` | `mailto:admin@localhost` |
 | `Push__WebPush__AllowedHosts__0`, `__1`, ... | push services the API is willing to call (a host and its subdomains). The default list covers Chrome/Edge (fcm.googleapis.com), Firefox, Safari and Windows | built in |
-| `Maps__Provider`, `Maps__ApiKey` | `none` or `google` with the company's Google Maps key (Distance Matrix API) | `none` |
+| `Maps__Provider`, `Maps__ApiKey` | fallback maps provider: `none` or `google` with the company's Google Maps key (Distance Matrix API). An admin can instead set the provider and key in the app (`/admin/providers/maps`, stored in company settings); once they do, these are ignored | `none` |
+| `Secrets__Key` | master key that encrypts provider keys saved in company settings: 32 random bytes, base64 (e.g. `openssl rand -base64 32`). One per company, kept in the secret store; changing it makes saved keys unreadable until an admin saves them again. Without it, keys cannot be saved in the app | none |
 | `Storage__Root` | folder for uploaded documents | `/var/lib/axil-rep/files` |
 | `Registration__MaxFileBytes`, `Registration__RateLimitPerHour` | registration upload size and public rate limit | 5 MB, 20 |
 | `Hosting__TrustForwardedHeaders` | `true` when a reverse proxy sets `X-Forwarded-For`/`-Proto`; the audit log and rate limits then see the real client address | `false` |
