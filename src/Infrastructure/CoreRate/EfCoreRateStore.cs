@@ -8,10 +8,6 @@ namespace AxilRep.Infrastructure.CoreRate;
 
 public sealed class EfCoreRateStore(AxilDbContext db) : ICoreRateStore
 {
-    // the day a visit counts on: a manager's visit marked done belongs to the day it was planned
-    private static readonly string VisitDay =
-        $"(CASE WHEN v.check_in_method = 'manual' AND i.day IS NOT NULL THEN i.day ELSE {LocalTime.Day("coalesce(v.device_time, v.created_at)")} END)";
-
     public async Task<bool> IsAdminAsync(Guid userId, CancellationToken ct = default) =>
         await db.Database.SqlQuery<bool>($"""
             SELECT EXISTS (SELECT 1 FROM user_role ur JOIN role r ON r.id = ur.role_id WHERE ur.user_id = {userId} AND r.code = 'admin') AS "Value"
@@ -43,7 +39,7 @@ public sealed class EfCoreRateStore(AxilDbContext db) : ICoreRateStore
     public async Task<IReadOnlyList<DayCount>> VisitsAsync(Guid[] users, DateOnly from, DateOnly to, CancellationToken ct = default) =>
         await db.Database.SqlQueryRaw<DayCount>($$"""
             WITH done AS (
-                SELECT v.id, v.rep_id, {{VisitDay}} AS day FROM visit v LEFT JOIN plan_item i ON i.id = v.plan_item_id
+                SELECT v.id, v.rep_id, {{VisitDays.Counted}} AS day FROM visit v LEFT JOIN plan_item i ON i.id = v.plan_item_id
                 WHERE v.status = 'completed' AND v.doctor_id IS NOT NULL),
             credit AS (
                 SELECT d.rep_id AS user_id, d.id, d.day FROM done d

@@ -40,6 +40,8 @@ public static class PrintDocuments
         ["core_rate"] = ("Core Rate", "المعدل الأساسي"), ["role"] = ("Role", "الدور"), ["target"] = ("Target", "المستهدف"),
         ["working_days"] = ("Working days", "أيام العمل"), ["avg_per_day"] = ("Average per working day", "المتوسط لكل يوم عمل"), ["achievement_pct"] = ("Achievement %", "نسبة التحقيق %"),
         ["medical_rep"] = ("Medical Rep", "مندوب طبي"), ["district_manager"] = ("District Manager", "مدير المقاطعة"), ["area_manager"] = ("Area Manager", "مدير المنطقة"),
+        ["frequency"] = ("Doctor Frequency", "تكرار زيارة الأطباء"), ["doctor"] = ("Doctor", "الطبيب"), ["single"] = ("Single", "فردية"),
+        ["double"] = ("Double", "ثنائية"), ["triple"] = ("Triple", "ثلاثية"), ["by_employee"] = ("By employee", "حسب الموظف"),
         ["days_since"] = ("Days since", "أيام منذ"), ["product_code"] = ("Product code", "كود المنتج"), ["batch"] = ("Batch", "التشغيلة"), ["yes"] = ("yes", "نعم"), ["no"] = ("no", "لا")
     };
 

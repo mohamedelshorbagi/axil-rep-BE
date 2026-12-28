@@ -1,3 +1,4 @@
+using AxilRep.Api.Frequency;
 using AxilRep.Api.CoreRate;
 using System.Threading.RateLimiting;
 using AxilRep.Api.Admin;
@@ -137,6 +138,7 @@ app.MapFieldWorkEndpoints();
 app.MapSyncEndpoints();
 app.MapReportEndpoints();
 app.MapCoreRateEndpoints();
+app.MapFrequencyEndpoints();
 app.MapForecastEndpoints();
 app.MapSuggestionEndpoints();
 app.MapFileEndpoints();
