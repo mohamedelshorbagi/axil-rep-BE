@@ -7,7 +7,11 @@ public sealed record PlanItemInput(string? Time, Guid? DoctorId, Guid? PharmacyI
 public sealed record PlanDayInput(DateOnly Day, string? DayType, string? Note, IReadOnlyList<PlanItemInput>? Items);
 public sealed record PlanContent(IReadOnlyList<PlanDayInput>? Days);
 
-public sealed record PlanItemView(Guid Id, DateOnly Day, string Time, Guid? DoctorId, Guid? PharmacyId, string Name, string? ClassCode, bool OutsideHours, string? OutsideReason);
+public sealed record PlanItemView(Guid Id, DateOnly Day, string Time, Guid? DoctorId, Guid? PharmacyId, string Name, string? ClassCode, bool OutsideHours, string? OutsideReason,
+    IReadOnlyList<VisitParticipant>? Participants = null, bool Done = false)
+{
+    public int VisitType => 1 + (Participants?.Count ?? 0);
+}
 public sealed record PlanDayView(DateOnly Day, string DayType, string? Note, IReadOnlyList<PlanItemView> Items);
 public sealed record PlanEventView(Guid Id, string Event, Guid? ActorId, string? ActorName, string? Reason, string? Details, DateTimeOffset At);
 /// <summary>The numbers shown above a plan: visits, distinct doctors, visits to linked pharmacies, visits outside usual hours and how many of the rep's class A doctors are covered.</summary>
@@ -24,7 +28,8 @@ public sealed record PlanQuery(string? Status, Guid? RepId, DateOnly? WeekStart,
 /// <summary>What the caller may do: edit their own plans (a rep) and/or review the plans of reps in their areas (a manager).</summary>
 public sealed record PlanCaller(Guid UserId, bool CanEdit, bool CanReview, IReadOnlyList<string> Scopes);
 /// <summary>Which plans a list may show: only a rep's own, or those of reps covering the given areas (null = all).</summary>
-public sealed record PlanFilter(Guid? OnlyRep, IReadOnlyList<Guid>? Areas);
+/// <summary>Plans of district and area managers are not listed by area: only those below Viewer, unless AllManagers.</summary>
+public sealed record PlanFilter(Guid? OnlyRep, IReadOnlyList<Guid>? Areas, Guid? Viewer = null, bool AllManagers = true);
 
 public sealed record ApproveRequest(PlanContent? Changes);
 public sealed record RejectRequest(string? Reason);
@@ -39,7 +44,7 @@ public sealed record DayTypeInfo(string Code, string NameEn, string NameAr, bool
 public sealed record PlanItemRow(string Time, Guid? DoctorId, Guid? PharmacyId, bool OutsideHours, string? OutsideReason);
 public sealed record PlanDayRow(DateOnly Day, string DayType, string? Note, IReadOnlyList<PlanItemRow> Items);
 
-public enum PlanWrite { Ok, NotFound, Locked, WrongStatus }
+public enum PlanWrite { Ok, NotFound, Locked, WrongStatus, Refused }
 
 public interface IPlanStore
 {
@@ -57,6 +62,12 @@ public interface IPlanStore
     /// <summary>Decides a submitted plan. With replacement days the plan's content is replaced first (the manager's edits), all in one transaction.</summary>
     Task<PlanWrite> DecideAsync(Guid planId, bool approve, Guid by, string? reason, string? detailsJson, IReadOnlyList<PlanDayRow>? replacement, AuditRecord audit, CancellationToken ct = default);
     Task<(Guid? UserId, string Locale)?> GetRepRecipientAsync(Guid repId, CancellationToken ct = default);
+    Task<PlanPerson?> PersonAsync(Guid userId, CancellationToken ct = default);
+    /// <summary>True when the manager is above the user in the manager tree.</summary>
+    Task<bool> IsBelowAsync(Guid userId, Guid managerId, CancellationToken ct = default);
+    Task<IReadOnlyList<BusySlot>> JoinedSlotsAsync(Guid userId, DateOnly weekStart, CancellationToken ct = default);
+    /// <summary>True when a field manager already has an own or joined visit at that day and time.</summary>
+    Task<bool> BusyAsync(Guid userId, DateOnly day, string time, Guid? exceptItem, CancellationToken ct = default);
 }
 
 public interface IPlanEvents

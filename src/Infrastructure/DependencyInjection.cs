@@ -230,6 +230,9 @@ public static class DependencyInjection
         services.AddScoped<IPlanStore, EfPlanStore>();
         services.AddScoped<IPlanEvents, NotificationPlanEvents>();
         services.AddScoped<PlanService>();
+        services.AddScoped<IJoinStore, EfJoinStore>();
+        services.AddScoped<IJoinEvents, NotificationJoinEvents>();
+        services.AddScoped<JoinService>();
         services.AddScoped<IPlanPointStore, EfPlanPointStore>();
         services.AddScoped<PlanOptionService>();
         // Maps: an admin sets the provider and key in company settings (/admin/providers/maps); configuration is the fallback until they do.

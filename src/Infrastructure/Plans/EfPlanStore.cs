@@ -3,6 +3,7 @@ using AxilRep.Application.Plans;
 using AxilRep.Infrastructure.Admin;
 using AxilRep.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace AxilRep.Infrastructure.Plans;
 
@@ -35,6 +36,7 @@ public sealed class EfPlanStore(AxilDbContext db) : IPlanStore
         public string? ClassCode { get; set; }
         public bool OutsideHours { get; set; }
         public string? OutsideReason { get; set; }
+        public bool Done { get; set; }
     }
 
     private sealed class EventRow
@@ -83,7 +85,8 @@ public sealed class EfPlanStore(AxilDbContext db) : IPlanStore
         var days = await db.Database.SqlQuery<DayRow>($"""SELECT day AS "Day", day_type AS "DayType", note AS "Note" FROM plan_day WHERE plan_id = {id} ORDER BY day""").ToListAsync(ct);
         var items = await db.Database.SqlQuery<ItemRow>($"""
             SELECT i.id AS "Id", i.day AS "Day", to_char(i.visit_time, 'HH24:MI') AS "Time", i.doctor_id AS "DoctorId", i.pharmacy_id AS "PharmacyId",
-                   COALESCE(d.full_name, ph.name) AS "Name", c.code AS "ClassCode", i.outside_hours AS "OutsideHours", i.outside_reason AS "OutsideReason"
+                   COALESCE(d.full_name, ph.name) AS "Name", c.code AS "ClassCode", i.outside_hours AS "OutsideHours", i.outside_reason AS "OutsideReason",
+                   EXISTS (SELECT 1 FROM visit v WHERE v.plan_item_id = i.id) AS "Done"
             FROM plan_item i
             LEFT JOIN doctor d ON d.id = i.doctor_id LEFT JOIN customer_class c ON c.id = d.class_id LEFT JOIN pharmacy ph ON ph.id = i.pharmacy_id
             WHERE i.plan_id = {id} ORDER BY i.day, i.visit_time, i.id
@@ -92,9 +95,10 @@ public sealed class EfPlanStore(AxilDbContext db) : IPlanStore
             SELECT e.id AS "Id", e.event AS "Event", e.actor_id AS "ActorId", u.full_name AS "ActorName", e.reason AS "Reason", e.details::text AS "Details", e.created_at AS "At"
             FROM plan_event e LEFT JOIN app_user u ON u.id = e.actor_id WHERE e.plan_id = {id} ORDER BY e.created_at, CASE e.event WHEN 'edited' THEN 1 WHEN 'approved' THEN 2 WHEN 'rejected' THEN 2 ELSE 0 END, e.id
             """).ToListAsync(ct);
+        var people = await EfJoinStore.ParticipantsAsync(db, items.Select(i => i.Id).ToArray(), ct);
         return new PlanView(p.Id, p.RepId, p.RepName, p.WeekStart, p.Status, p.SubmittedAt, p.DecidedBy, p.DecidedAt, p.RejectReason,
             days.Select(d => new PlanDayView(d.Day, d.DayType, d.Note,
-                items.Where(i => i.Day == d.Day).Select(i => new PlanItemView(i.Id, i.Day, i.Time, i.DoctorId, i.PharmacyId, i.Name, i.ClassCode, i.OutsideHours, i.OutsideReason)).ToList())).ToList(),
+                items.Where(i => i.Day == d.Day).Select(i => new PlanItemView(i.Id, i.Day, i.Time, i.DoctorId, i.PharmacyId, i.Name, i.ClassCode, i.OutsideHours, i.OutsideReason, people[i.Id].ToList(), i.Done)).ToList())).ToList(),
             NoStats, events.Select(e => new PlanEventView(e.Id, e.Event, e.ActorId, e.ActorName, e.Reason, e.Details, e.At)).ToList());
     }
 
@@ -108,11 +112,13 @@ public sealed class EfPlanStore(AxilDbContext db) : IPlanStore
         var hasWeek = q.WeekStart is not null; var week = q.WeekStart ?? default;
         var onlyRep = filter.OnlyRep is not null; var only = filter.OnlyRep ?? Guid.Empty;
         var allAreas = filter.Areas is null; var areas = (filter.Areas ?? []).ToArray();
+        var viewer = filter.Viewer ?? Guid.Empty; var allManagers = filter.AllManagers;
         var total = await db.Database.SqlQuery<int>($"""
             SELECT count(*)::int AS "Value" FROM weekly_plan p
             WHERE (NOT {hasStatus} OR p.status = {status}) AND (NOT {hasRep} OR p.rep_id = {rep}) AND (NOT {hasWeek} OR p.week_start = {week})
               AND (NOT {onlyRep} OR p.rep_id = {only})
-              AND ({onlyRep} OR {allAreas} OR EXISTS (SELECT 1 FROM rep_area ra WHERE ra.rep_id = p.rep_id AND ra.ended_at IS NULL AND ra.area_id = ANY({areas})))
+              AND ({onlyRep} OR CASE WHEN is_field_manager(p.rep_id) THEN {allManagers} OR is_below(p.rep_id, {viewer})
+                   ELSE {allAreas} OR is_below(p.rep_id, {viewer}) OR EXISTS (SELECT 1 FROM rep_area ra WHERE ra.rep_id = p.rep_id AND ra.ended_at IS NULL AND ra.area_id = ANY({areas})) END)
             """).SingleAsync(ct);
         var rows = await db.Database.SqlQuery<SummaryRow>($"""
             SELECT p.id AS "Id", p.rep_id AS "RepId", u.full_name AS "RepName", p.week_start AS "WeekStart", p.status AS "Status", p.submitted_at AS "SubmittedAt",
@@ -121,7 +127,8 @@ public sealed class EfPlanStore(AxilDbContext db) : IPlanStore
             FROM weekly_plan p JOIN app_user u ON u.id = p.rep_id
             WHERE (NOT {hasStatus} OR p.status = {status}) AND (NOT {hasRep} OR p.rep_id = {rep}) AND (NOT {hasWeek} OR p.week_start = {week})
               AND (NOT {onlyRep} OR p.rep_id = {only})
-              AND ({onlyRep} OR {allAreas} OR EXISTS (SELECT 1 FROM rep_area ra WHERE ra.rep_id = p.rep_id AND ra.ended_at IS NULL AND ra.area_id = ANY({areas})))
+              AND ({onlyRep} OR CASE WHEN is_field_manager(p.rep_id) THEN {allManagers} OR is_below(p.rep_id, {viewer})
+                   ELSE {allAreas} OR is_below(p.rep_id, {viewer}) OR EXISTS (SELECT 1 FROM rep_area ra WHERE ra.rep_id = p.rep_id AND ra.ended_at IS NULL AND ra.area_id = ANY({areas})) END)
             ORDER BY (p.status = 'submitted') DESC, p.week_start DESC, u.full_name, p.id
             OFFSET {q.Skip} LIMIT {q.Take}
             """).ToListAsync(ct);
@@ -139,7 +146,7 @@ public sealed class EfPlanStore(AxilDbContext db) : IPlanStore
             SELECT d.id AS "Id", d.full_name AS "Name", c.code AS "ClassCode", d.visit_days::int[] AS "VisitDays",
                    to_char(d.visit_from, 'HH24:MI') AS "VisitFrom", to_char(d.visit_to, 'HH24:MI') AS "VisitTo"
             FROM doctor_assignment a JOIN doctor d ON d.id = a.doctor_id AND d.active LEFT JOIN customer_class c ON c.id = d.class_id
-            WHERE a.rep_id = {repId} AND a.ended_at IS NULL ORDER BY d.full_name, d.id
+            WHERE (a.rep_id = {repId} OR (is_field_manager({repId}) AND is_below(a.rep_id, {repId}))) AND a.ended_at IS NULL ORDER BY d.full_name, d.id
             """).ToListAsync(ct)).Select(d => new PlanDoctor(d.Id, d.Name, d.ClassCode, d.VisitDays, d.VisitFrom, d.VisitTo)).ToList();
 
     public async Task<IReadOnlyList<PlanPharmacy>> LinkedPharmaciesAsync(Guid repId, CancellationToken ct = default) =>
@@ -151,26 +158,45 @@ public sealed class EfPlanStore(AxilDbContext db) : IPlanStore
     public async Task<int> ClassADoctorsAsync(Guid repId, CancellationToken ct = default) =>
         await db.Database.SqlQuery<int>($"""
             SELECT count(*)::int AS "Value" FROM doctor_assignment a JOIN doctor d ON d.id = a.doctor_id AND d.active JOIN customer_class c ON c.id = d.class_id
-            WHERE a.rep_id = {repId} AND a.ended_at IS NULL AND upper(c.code) = 'A'
+            WHERE (a.rep_id = {repId} OR (is_field_manager({repId}) AND is_below(a.rep_id, {repId}))) AND a.ended_at IS NULL AND upper(c.code) = 'A'
             """).SingleAsync(ct);
 
     private async Task WriteEventAsync(Guid planId, string ev, Guid? actor, string? reason, string? details, CancellationToken ct) =>
         await db.Database.ExecuteSqlAsync($"INSERT INTO plan_event (plan_id, event, actor_id, reason, details) VALUES ({planId}, {ev}, {actor}, {reason}, CAST({details} AS jsonb))", ct);
 
+    private sealed class KeptRow { public Guid Id { get; set; } public DateOnly Day { get; set; } public Guid? DoctorId { get; set; } public Guid? PharmacyId { get; set; } }
+
+    /// <summary>Writes the plan's new content. A visit that has people on it or was already made keeps its row (matched by day and place), so they stay with it;
+    /// every other visit is removed and written again. Removing a joined visit releases its people (a database trigger).</summary>
     private async Task ReplaceContentAsync(Guid planId, IReadOnlyList<PlanDayRow> days, Guid by, CancellationToken ct)
     {
-        await db.Database.ExecuteSqlAsync($"DELETE FROM plan_item WHERE plan_id = {planId}", ct);
-        await db.Database.ExecuteSqlAsync($"DELETE FROM plan_day WHERE plan_id = {planId}", ct);
+        var kept = await db.Database.SqlQuery<KeptRow>($"""
+            SELECT i.id AS "Id", i.day AS "Day", i.doctor_id AS "DoctorId", i.pharmacy_id AS "PharmacyId" FROM plan_item i
+            WHERE i.plan_id = {planId} AND (EXISTS (SELECT 1 FROM visit v WHERE v.plan_item_id = i.id)
+                  OR EXISTS (SELECT 1 FROM joint_visit j WHERE j.plan_item_id = i.id AND j.status IN ('requested', 'accepted', 'done')))
+            """).ToListAsync(ct);
+        var stay = kept.Where(k => days.Any(d => d.Day == k.Day && d.Items.Any(i => i.DoctorId == k.DoctorId && i.PharmacyId == k.PharmacyId))).ToList();
+        var stayIds = stay.Select(k => k.Id).ToArray();
+        await db.Database.ExecuteSqlAsync($"DELETE FROM plan_item WHERE plan_id = {planId} AND NOT (id = ANY({stayIds}))", ct);
+        var wanted = days.Select(d => d.Day).ToArray();
+        await db.Database.ExecuteSqlAsync($"DELETE FROM plan_day WHERE plan_id = {planId} AND NOT (day = ANY({wanted}))", ct);
         foreach (var d in days)
         {
-            await db.Database.ExecuteSqlAsync($"INSERT INTO plan_day (plan_id, day, day_type, note) VALUES ({planId}, {d.Day}, {d.DayType}, {d.Note})", ct);
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO plan_day (plan_id, day, day_type, note) VALUES ({planId}, {d.Day}, {d.DayType}, {d.Note})
+                ON CONFLICT (plan_id, day) DO UPDATE SET day_type = EXCLUDED.day_type, note = EXCLUDED.note
+                """, ct);
             foreach (var i in d.Items)
             {
                 var time = TimeOnly.ParseExact(i.Time, "HH:mm", System.Globalization.CultureInfo.InvariantCulture);
-                await db.Database.ExecuteSqlAsync($"""
-                    INSERT INTO plan_item (plan_id, day, visit_time, doctor_id, pharmacy_id, outside_hours, outside_reason, added_by)
-                    VALUES ({planId}, {d.Day}, {time}, {i.DoctorId}, {i.PharmacyId}, {i.OutsideHours}, {i.OutsideReason}, {by})
-                    """, ct);
+                var same = stay.FirstOrDefault(k => k.Day == d.Day && k.DoctorId == i.DoctorId && k.PharmacyId == i.PharmacyId);
+                if (same is not null)
+                    await db.Database.ExecuteSqlAsync($"UPDATE plan_item SET visit_time = {time}, outside_hours = {i.OutsideHours}, outside_reason = {i.OutsideReason} WHERE id = {same.Id}", ct);
+                else
+                    await db.Database.ExecuteSqlAsync($"""
+                        INSERT INTO plan_item (plan_id, day, visit_time, doctor_id, pharmacy_id, outside_hours, outside_reason, added_by)
+                        VALUES ({planId}, {d.Day}, {time}, {i.DoctorId}, {i.PharmacyId}, {i.OutsideHours}, {i.OutsideReason}, {by})
+                        """, ct);
             }
         }
     }
@@ -190,7 +216,8 @@ public sealed class EfPlanStore(AxilDbContext db) : IPlanStore
             await db.Database.ExecuteSqlAsync($"UPDATE weekly_plan SET status = 'draft', decided_by = NULL, decided_at = NULL, reject_reason = NULL WHERE id = {row.Id}", ct);
             await WriteEventAsync(row.Id, "reopened", by, null, null, ct);
         }
-        await ReplaceContentAsync(row.Id, days, by, ct);
+        try { await ReplaceContentAsync(row.Id, days, by, ct); }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.CheckViolation) { return (PlanWrite.Refused, row.Id); }
         db.AuditLog.Add(EfAdminStore.ToRow(audit with { EntityId = row.Id.ToString() }));
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
@@ -222,7 +249,8 @@ public sealed class EfPlanStore(AxilDbContext db) : IPlanStore
         if (status != "submitted") return PlanWrite.WrongStatus;
         if (replacement is not null)
         {
-            await ReplaceContentAsync(planId, replacement, by, ct);
+            try { await ReplaceContentAsync(planId, replacement, by, ct); }
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.CheckViolation) { return PlanWrite.Refused; }
             await WriteEventAsync(planId, "edited", by, null, detailsJson, ct);
         }
         var target = approve ? "approved" : "rejected";
@@ -238,5 +266,30 @@ public sealed class EfPlanStore(AxilDbContext db) : IPlanStore
     {
         var rows = await db.Database.SqlQuery<string>($"""SELECT locale AS "Value" FROM app_user WHERE id = {repId}""").ToListAsync(ct);
         return rows.Count == 0 ? null : (repId, rows[0]);
+    }
+
+    public async Task<PlanPerson?> PersonAsync(Guid userId, CancellationToken ct = default) =>
+        (await db.Database.SqlQuery<PlanPerson>($"""
+            SELECT u.id AS "Id", u.full_name AS "Name", u.locale AS "Locale", u.manager_id AS "ManagerId", is_field_manager(u.id) AS "IsFieldManager",
+                   EXISTS (SELECT 1 FROM user_role ur JOIN role r ON r.id = ur.role_id WHERE ur.user_id = u.id AND r.code = 'admin') AS "IsAdmin"
+            FROM app_user u WHERE u.id = {userId}
+            """).ToListAsync(ct)).SingleOrDefault();
+
+    public async Task<bool> IsBelowAsync(Guid userId, Guid managerId, CancellationToken ct = default) =>
+        await db.Database.SqlQuery<bool>($"""SELECT is_below({userId}, {managerId}) AS "Value" """).SingleAsync(ct);
+
+    public async Task<IReadOnlyList<BusySlot>> JoinedSlotsAsync(Guid userId, DateOnly weekStart, CancellationToken ct = default)
+    {
+        var last = weekStart.AddDays(6);
+        return await db.Database.SqlQuery<BusySlot>($"""
+            SELECT i.day AS "Day", to_char(i.visit_time, 'HH24:MI') AS "Time" FROM joint_visit j JOIN plan_item i ON i.id = j.plan_item_id
+            WHERE j.manager_id = {userId} AND j.status IN ('accepted', 'done') AND i.cancelled_at IS NULL AND i.day BETWEEN {weekStart} AND {last}
+            """).ToListAsync(ct);
+    }
+
+    public async Task<bool> BusyAsync(Guid userId, DateOnly day, string time, Guid? exceptItem, CancellationToken ct = default)
+    {
+        var at = TimeOnly.ParseExact(time, "HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        return await db.Database.SqlQuery<bool>($"""SELECT manager_busy({userId}, {day}, {at}, {exceptItem}::uuid) AS "Value" """).SingleAsync(ct);
     }
 }

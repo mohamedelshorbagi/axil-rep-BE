@@ -28,7 +28,7 @@ public sealed record DecideJointRequest(bool Accept);
 public sealed record JointDeskItem(Guid Id, Guid RepId, string RepName, string DoctorName, DateTimeOffset RequestedFor, string? Reason, string Status, DateTimeOffset? ProposedFor);
 public sealed record JointDeskPage(IReadOnlyList<JointDeskItem> Items, int Total);
 public sealed record ProposeJointRequest(DateTimeOffset? At);
-public enum JointOutcome { Ok, NotFound, WrongStatus }
+public enum JointOutcome { Ok, NotFound, WrongStatus, Refused }
 public sealed record UserBrief(Guid Id, string Name, bool Active, string Locale);
 
 // ---- visit ratings
@@ -65,6 +65,10 @@ public interface IFieldWorkStore
     Task<bool> MarkReminderNotifiedAsync(Guid id, DateTimeOffset now, CancellationToken ct = default);
 
     // joint visits
+    /// <summary>True when the manager is above the user in the manager tree.</summary>
+    Task<bool> IsBelowAsync(Guid userId, Guid managerId, CancellationToken ct = default);
+    /// <summary>The other people already on the same visit: its owner and the participants, without the one named.</summary>
+    Task<IReadOnlyList<UserBrief>> OthersOnVisitAsync(Guid jointId, Guid except, CancellationToken ct = default);
     Task<Guid?> CreateJointAsync(Guid repId, JointVisitInput i, AuditRecord audit, CancellationToken ct = default);
     Task<JointVisitView?> GetJointAsync(Guid id, CancellationToken ct = default);
     Task<IReadOnlyList<JointVisitView>> ListJointAsync(Guid userId, bool asManager, string? status, CancellationToken ct = default);

@@ -45,7 +45,7 @@ internal sealed class FakeVisitStore : IVisitStore
     }
     public Task<VisitPage> ListAsync(VisitQuery q, Guid? onlyRep, IReadOnlyList<Guid>? areas, CancellationToken ct = default)
     {
-        var items = Visits.Values.Where(v => (onlyRep is null || v.RepId == onlyRep) && (areas is null || (v.AreaId is { } a && areas.Contains(a))) && (!q.FlaggedOnly || !v.WithinZone || v.MockLocation)).ToList();
+        var items = Visits.Values.Where(v => (onlyRep is null || v.RepId == onlyRep) && (areas is null || (v.AreaId is { } a && areas.Contains(a))) && (!q.FlaggedOnly || v.WithinZone == false || v.MockLocation)).ToList();
         return Task.FromResult(new VisitPage(items, items.Count));
     }
     public Task<ReportView?> ReportAsync(Guid id, CancellationToken ct = default) => Task.FromResult(Reports.GetValueOrDefault(id));

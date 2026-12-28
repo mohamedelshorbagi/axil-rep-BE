@@ -169,16 +169,21 @@ public sealed class EfFieldWorkStore(AxilDbContext db) : IFieldWorkStore
     }
 
     public async Task<IReadOnlyList<JointVisitView>> ListJointAsync(Guid userId, bool asManager, string? status, CancellationToken ct = default) =>
-        await db.Database.SqlQueryRaw<JointVisitView>(JointSelect + " WHERE (CASE WHEN {1} THEN j.manager_id ELSE j.requested_by END) = {0} AND ({2}::text IS NULL OR j.status = {2}) ORDER BY j.created_at DESC LIMIT 200",
+        await db.Database.SqlQueryRaw<JointVisitView>(JointSelect + " WHERE (CASE WHEN {1} THEN j.manager_id ELSE j.requested_by END) = {0} AND j.source = 'rep_request' AND ({2}::text IS NULL OR j.status = {2}) ORDER BY j.created_at DESC LIMIT 200",
             userId, asManager, status).ToListAsync(ct);
 
     public async Task<JointOutcome> SetJointStatusAsync(Guid id, string from, string to, AuditRecord audit, CancellationToken ct = default)
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var decided = to is "accepted" or "declined";
-        var n = await db.Database.ExecuteSqlAsync($"""
-            UPDATE joint_visit SET status = {to}, decided_at = CASE WHEN {decided} THEN now() ELSE decided_at END, updated_at = now() WHERE id = {id} AND status = {from}
-            """, ct);
+        int n;
+        try
+        {
+            n = await db.Database.ExecuteSqlAsync($"""
+                UPDATE joint_visit SET status = {to}, decided_at = CASE WHEN {decided} THEN now() ELSE decided_at END, updated_at = now() WHERE id = {id} AND status = {from}
+                """, ct);
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.CheckViolation) { return JointOutcome.Refused; }
         if (n == 0)
         {
             var exists = await db.Database.SqlQuery<int>($"""SELECT count(*)::int AS "Value" FROM joint_visit WHERE id = {id}""").SingleAsync(ct) > 0;
@@ -187,6 +192,18 @@ public sealed class EfFieldWorkStore(AxilDbContext db) : IFieldWorkStore
         db.AuditLog.Add(EfAdminStore.ToRow(audit)); await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
         return JointOutcome.Ok;
     }
+
+    public async Task<bool> IsBelowAsync(Guid userId, Guid managerId, CancellationToken ct = default) =>
+        await db.Database.SqlQuery<bool>($"""SELECT is_below({userId}, {managerId}) AS "Value" """).SingleAsync(ct);
+
+    public async Task<IReadOnlyList<UserBrief>> OthersOnVisitAsync(Guid jointId, Guid except, CancellationToken ct = default) =>
+        await db.Database.SqlQuery<UserBrief>($"""
+            SELECT u.id AS "Id", u.full_name AS "Name", u.is_active AS "Active", u.locale AS "Locale"
+            FROM joint_visit me
+            JOIN joint_visit o ON o.status IN ('accepted', 'done') AND (o.plan_item_id = me.plan_item_id OR o.visit_id = me.visit_id)
+            JOIN app_user u ON u.id = o.manager_id
+            WHERE me.id = {jointId} AND o.manager_id <> {except}
+            """).ToListAsync(ct);
 
     // ---- joint visits as the manager's desk shows them
     private static readonly string DeskSelect = $"""
@@ -200,10 +217,10 @@ public sealed class EfFieldWorkStore(AxilDbContext db) : IFieldWorkStore
 
     public async Task<JointDeskPage> JointDeskAsync(Guid managerId, string? status, int skip, int take, CancellationToken ct = default)
     {
-        var total = await db.Database.SqlQuery<int>($"""SELECT count(*)::int AS "Value" FROM joint_visit WHERE manager_id = {managerId} AND ({status}::text IS NULL OR status = {status})""").SingleAsync(ct);
+        var total = await db.Database.SqlQuery<int>($"""SELECT count(*)::int AS "Value" FROM joint_visit WHERE manager_id = {managerId} AND source = 'rep_request' AND ({status}::text IS NULL OR status = {status})""").SingleAsync(ct);
 #pragma warning disable EF1003 // DeskSelect is a constant; values are parameters
         var rows = await db.Database.SqlQueryRaw<JointDeskItem>(DeskSelect + """
-             WHERE j.manager_id = {0} AND ({1}::text IS NULL OR j.status = {1}) ORDER BY (j.status = 'requested') DESC, j.created_at DESC, j.id OFFSET {2} LIMIT {3}
+             WHERE j.manager_id = {0} AND j.source = 'rep_request' AND ({1}::text IS NULL OR j.status = {1}) ORDER BY (j.status = 'requested') DESC, j.created_at DESC, j.id OFFSET {2} LIMIT {3}
             """, managerId, (object?)status ?? DBNull.Value, skip, take).ToListAsync(ct);
 #pragma warning restore EF1003
         return new JointDeskPage(rows, total);
