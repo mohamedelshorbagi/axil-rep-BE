@@ -96,7 +96,7 @@ public sealed class EfVisitStore(AxilDbContext db) : IVisitStore
     {
         var row = (await db.Database.SqlQuery<PlanItemRow>($"""
             SELECT i.doctor_id AS "DoctorId", i.pharmacy_id AS "PharmacyId", EXISTS (SELECT 1 FROM visit v WHERE v.plan_item_id = i.id) AS "Visited"
-            FROM plan_item i JOIN weekly_plan w ON w.id = i.plan_id WHERE i.id = {planItemId} AND w.rep_id = {rep}
+            FROM plan_item i JOIN weekly_plan w ON w.id = i.plan_id WHERE i.id = {planItemId} AND w.rep_id = {rep} AND i.cancelled_at IS NULL
             """).ToListAsync(ct)).SingleOrDefault();
         if (row is null) return PlanItemCheck.NotFound;
         if (row.DoctorId != doctorId || row.PharmacyId != pharmacyId) return PlanItemCheck.WrongPlace;

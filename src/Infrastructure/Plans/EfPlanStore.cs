@@ -37,6 +37,8 @@ public sealed class EfPlanStore(AxilDbContext db) : IPlanStore
         public bool OutsideHours { get; set; }
         public string? OutsideReason { get; set; }
         public bool Done { get; set; }
+        public string? CancelReason { get; set; }
+        public string? ChangeReason { get; set; }
     }
 
     private sealed class EventRow
@@ -86,7 +88,8 @@ public sealed class EfPlanStore(AxilDbContext db) : IPlanStore
         var items = await db.Database.SqlQuery<ItemRow>($"""
             SELECT i.id AS "Id", i.day AS "Day", to_char(i.visit_time, 'HH24:MI') AS "Time", i.doctor_id AS "DoctorId", i.pharmacy_id AS "PharmacyId",
                    COALESCE(d.full_name, ph.name) AS "Name", c.code AS "ClassCode", i.outside_hours AS "OutsideHours", i.outside_reason AS "OutsideReason",
-                   EXISTS (SELECT 1 FROM visit v WHERE v.plan_item_id = i.id) AS "Done"
+                   EXISTS (SELECT 1 FROM visit v WHERE v.plan_item_id = i.id) AS "Done",
+                   i.cancel_reason AS "CancelReason", i.change_reason AS "ChangeReason"
             FROM plan_item i
             LEFT JOIN doctor d ON d.id = i.doctor_id LEFT JOIN customer_class c ON c.id = d.class_id LEFT JOIN pharmacy ph ON ph.id = i.pharmacy_id
             WHERE i.plan_id = {id} ORDER BY i.day, i.visit_time, i.id
@@ -98,7 +101,7 @@ public sealed class EfPlanStore(AxilDbContext db) : IPlanStore
         var people = await EfJoinStore.ParticipantsAsync(db, items.Select(i => i.Id).ToArray(), ct);
         return new PlanView(p.Id, p.RepId, p.RepName, p.WeekStart, p.Status, p.SubmittedAt, p.DecidedBy, p.DecidedAt, p.RejectReason,
             days.Select(d => new PlanDayView(d.Day, d.DayType, d.Note,
-                items.Where(i => i.Day == d.Day).Select(i => new PlanItemView(i.Id, i.Day, i.Time, i.DoctorId, i.PharmacyId, i.Name, i.ClassCode, i.OutsideHours, i.OutsideReason, people[i.Id].ToList(), i.Done)).ToList())).ToList(),
+                items.Where(i => i.Day == d.Day).Select(i => new PlanItemView(i.Id, i.Day, i.Time, i.DoctorId, i.PharmacyId, i.Name, i.ClassCode, i.OutsideHours, i.OutsideReason, people[i.Id].ToList(), i.Done, i.CancelReason, i.ChangeReason)).ToList())).ToList(),
             NoStats, events.Select(e => new PlanEventView(e.Id, e.Event, e.ActorId, e.ActorName, e.Reason, e.Details, e.At)).ToList());
     }
 
@@ -122,8 +125,8 @@ public sealed class EfPlanStore(AxilDbContext db) : IPlanStore
             """).SingleAsync(ct);
         var rows = await db.Database.SqlQuery<SummaryRow>($"""
             SELECT p.id AS "Id", p.rep_id AS "RepId", u.full_name AS "RepName", p.week_start AS "WeekStart", p.status AS "Status", p.submitted_at AS "SubmittedAt",
-                   (SELECT count(*)::int FROM plan_item i WHERE i.plan_id = p.id) AS "Visits",
-                   (SELECT count(*)::int FROM plan_item i WHERE i.plan_id = p.id AND i.outside_hours) AS "OutsideHours"
+                   (SELECT count(*)::int FROM plan_item i WHERE i.plan_id = p.id AND i.cancelled_at IS NULL) AS "Visits",
+                   (SELECT count(*)::int FROM plan_item i WHERE i.plan_id = p.id AND i.outside_hours AND i.cancelled_at IS NULL) AS "OutsideHours"
             FROM weekly_plan p JOIN app_user u ON u.id = p.rep_id
             WHERE (NOT {hasStatus} OR p.status = {status}) AND (NOT {hasRep} OR p.rep_id = {rep}) AND (NOT {hasWeek} OR p.week_start = {week})
               AND (NOT {onlyRep} OR p.rep_id = {only})
@@ -172,14 +175,14 @@ public sealed class EfPlanStore(AxilDbContext db) : IPlanStore
     {
         var kept = await db.Database.SqlQuery<KeptRow>($"""
             SELECT i.id AS "Id", i.day AS "Day", i.doctor_id AS "DoctorId", i.pharmacy_id AS "PharmacyId" FROM plan_item i
-            WHERE i.plan_id = {planId} AND (EXISTS (SELECT 1 FROM visit v WHERE v.plan_item_id = i.id)
+            WHERE i.plan_id = {planId} AND i.cancelled_at IS NULL AND (EXISTS (SELECT 1 FROM visit v WHERE v.plan_item_id = i.id)
                   OR EXISTS (SELECT 1 FROM joint_visit j WHERE j.plan_item_id = i.id AND j.status IN ('requested', 'accepted', 'done')))
             """).ToListAsync(ct);
         var stay = kept.Where(k => days.Any(d => d.Day == k.Day && d.Items.Any(i => i.DoctorId == k.DoctorId && i.PharmacyId == k.PharmacyId))).ToList();
         var stayIds = stay.Select(k => k.Id).ToArray();
-        await db.Database.ExecuteSqlAsync($"DELETE FROM plan_item WHERE plan_id = {planId} AND NOT (id = ANY({stayIds}))", ct);
+        await db.Database.ExecuteSqlAsync($"DELETE FROM plan_item WHERE plan_id = {planId} AND cancelled_at IS NULL AND NOT (id = ANY({stayIds}))", ct);
         var wanted = days.Select(d => d.Day).ToArray();
-        await db.Database.ExecuteSqlAsync($"DELETE FROM plan_day WHERE plan_id = {planId} AND NOT (day = ANY({wanted}))", ct);
+        await db.Database.ExecuteSqlAsync($"DELETE FROM plan_day d WHERE d.plan_id = {planId} AND NOT (d.day = ANY({wanted})) AND NOT EXISTS (SELECT 1 FROM plan_item i WHERE i.plan_id = d.plan_id AND i.day = d.day)", ct);
         foreach (var d in days)
         {
             await db.Database.ExecuteSqlAsync($"""

@@ -41,7 +41,7 @@ public sealed class EfFieldWorkStore(AxilDbContext db) : IFieldWorkStore
     }
 
     public async Task<bool> PlanItemOwnedAsync(Guid repId, Guid planItemId, CancellationToken ct = default) =>
-        await db.Database.SqlQuery<int>($"""SELECT count(*)::int AS "Value" FROM plan_item i JOIN weekly_plan p ON p.id = i.plan_id WHERE i.id = {planItemId} AND p.rep_id = {repId}""").SingleAsync(ct) > 0;
+        await db.Database.SqlQuery<int>($"""SELECT count(*)::int AS "Value" FROM plan_item i JOIN weekly_plan p ON p.id = i.plan_id WHERE i.id = {planItemId} AND p.rep_id = {repId} AND i.cancelled_at IS NULL""").SingleAsync(ct) > 0;
 
     // ---- requests
     public async Task<Guid> CreateRequestAsync(Guid repId, RaiseRequest r, AuditRecord audit, CancellationToken ct = default)

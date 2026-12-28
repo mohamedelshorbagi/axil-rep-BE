@@ -32,7 +32,7 @@ public sealed class PlanService(IPlanStore store, IPlanEvents events, ICompanyCo
 
     private async Task<PlanView> WithStatsAsync(PlanView p, CancellationToken ct)
     {
-        var items = p.Days.SelectMany(d => d.Items).ToList();
+        var items = p.Days.SelectMany(d => d.Items).Where(i => !i.Cancelled).ToList();
         var classA = await store.ClassADoctorsAsync(p.RepId, ct);
         var stats = new PlanStats(items.Count, items.Where(i => i.DoctorId is not null).Select(i => i.DoctorId).Distinct().Count(), items.Count(i => i.PharmacyId is not null),
             items.Count(i => i.OutsideHours), classA, items.Where(i => i.DoctorId is not null && string.Equals(i.ClassCode, "A", StringComparison.OrdinalIgnoreCase)).Select(i => i.DoctorId).Distinct().Count());
@@ -144,7 +144,7 @@ public sealed class PlanService(IPlanStore store, IPlanEvents events, ICompanyCo
         foreach (var d in source.Days)
         {
             var day = d.Day.AddDays(offset); var items = new List<PlanItemInput>();
-            foreach (var i in d.Items)
+            foreach (var i in d.Items.Where(x => !x.Cancelled))
             {
                 if (i.DoctorId is { } docId)
                 {
@@ -317,7 +317,7 @@ public sealed class PlanService(IPlanStore store, IPlanEvents events, ICompanyCo
     {
         var id = await store.FindAsync(repId, weekStart, ct);
         var before = id is null ? null : await store.GetAsync(id.Value, ct);
-        foreach (var item in before?.Days.SelectMany(d => d.Items) ?? [])
+        foreach (var item in before?.Days.SelectMany(d => d.Items).Where(i => !i.Cancelled) ?? [])
         {
             var kept = after.FirstOrDefault(d => d.Day == item.Day)?.Items.FirstOrDefault(i => i.DoctorId == item.DoctorId && i.PharmacyId == item.PharmacyId);
             if (item.Done && (kept is null || kept.Time != item.Time)) return $"The visit to {item.Name} was already made and cannot be changed";
@@ -346,7 +346,7 @@ public sealed class PlanService(IPlanStore store, IPlanEvents events, ICompanyCo
     public static PlanDiff Diff(PlanView before, IReadOnlyList<PlanDayRow> after)
     {
         static string Key(Guid? doctor, Guid? pharmacy) => doctor is { } d ? "d" + d : "p" + pharmacy;
-        var was = before.Days.SelectMany(d => d.Items.Select(i => (Key: Key(i.DoctorId, i.PharmacyId), d.Day, i.Time))).ToDictionary(x => (x.Key, x.Day), x => x.Time);
+        var was = before.Days.SelectMany(d => d.Items.Where(i => !i.Cancelled).Select(i => (Key: Key(i.DoctorId, i.PharmacyId), d.Day, i.Time))).ToDictionary(x => (x.Key, x.Day), x => x.Time);
         var now = after.SelectMany(d => d.Items.Select(i => (Key: Key(i.DoctorId, i.PharmacyId), d.Day, i.Time))).ToDictionary(x => (x.Key, x.Day), x => x.Time);
         var added = now.Keys.Count(k => !was.ContainsKey(k));
         var removed = was.Keys.Count(k => !now.ContainsKey(k));

@@ -49,6 +49,11 @@ public static class PlanEndpoints
         // a manager marks their own planned visit done (no GPS)
         mine.MapPost("/items/{itemId:guid}/done", async (Guid itemId, JoinService svc, ClaimsPrincipal me, HttpContext h, CancellationToken ct) =>
             Result(await svc.CompleteOwnAsync(itemId, Caller(me), Ip(h), ct)));
+        // the owner moves or cancels one visit of a sent or approved plan, with a reason
+        mine.MapPost("/items/{itemId:guid}/move", async (Guid itemId, MoveVisitRequest body, PlanChangeService svc, ClaimsPrincipal me, HttpContext h, CancellationToken ct) =>
+            Result(await svc.MoveAsync(itemId, body, Caller(me), Ip(h), ct)));
+        mine.MapPost("/items/{itemId:guid}/cancel", async (Guid itemId, CancelVisitRequest body, PlanChangeService svc, ClaimsPrincipal me, HttpContext h, CancellationToken ct) =>
+            Result(await svc.CancelAsync(itemId, body, Caller(me), Ip(h), ct)));
         // district and area managers join or leave a planned visit of somebody below them
         mine.MapPost("/joined/{itemId:guid}", async (Guid itemId, JoinService svc, ClaimsPrincipal me, HttpContext h, CancellationToken ct) =>
             Result(await svc.JoinAsync(itemId, Caller(me), Ip(h), ct)));
