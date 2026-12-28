@@ -8,8 +8,9 @@ public sealed record PlanDayInput(DateOnly Day, string? DayType, string? Note, I
 public sealed record PlanContent(IReadOnlyList<PlanDayInput>? Days);
 
 public sealed record PlanItemView(Guid Id, DateOnly Day, string Time, Guid? DoctorId, Guid? PharmacyId, string Name, string? ClassCode, bool OutsideHours, string? OutsideReason,
-    IReadOnlyList<VisitParticipant>? Participants = null, bool Done = false)
+    IReadOnlyList<VisitParticipant>? Participants = null, bool Done = false, string? CancelReason = null, string? ChangeReason = null)
 {
+    public bool Cancelled => CancelReason is not null;
     public int VisitType => 1 + (Participants?.Count ?? 0);
 }
 public sealed record PlanDayView(DateOnly Day, string DayType, string? Note, IReadOnlyList<PlanItemView> Items);

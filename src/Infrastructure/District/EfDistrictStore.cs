@@ -194,7 +194,7 @@ public sealed class EfDistrictStore(AxilDbContext db) : IDistrictStore
         await db.Database.SqlQueryRaw<RepPeriod>($$"""
             WITH planned AS (
                 SELECT wp.rep_id, pi.id FROM plan_item pi JOIN weekly_plan wp ON wp.id = pi.plan_id
-                WHERE wp.status = 'approved' AND wp.rep_id = ANY({0}) AND pi.day BETWEEN {1} AND {3}),
+                WHERE wp.status = 'approved' AND pi.cancelled_at IS NULL AND wp.rep_id = ANY({0}) AND pi.day BETWEEN {1} AND {3}),
             vis AS (SELECT v.id, v.rep_id, v.doctor_id, v.plan_item_id FROM visit v WHERE v.rep_id = ANY({0}) AND {{VisitDay}} BETWEEN {1} AND {2}),
             mine AS (SELECT a.rep_id, a.doctor_id FROM doctor_assignment a JOIN doctor d ON d.id = a.doctor_id AND d.active WHERE a.rep_id = ANY({0}) AND a.ended_at IS NULL)
             SELECT r.id AS "RepId",
@@ -219,7 +219,7 @@ public sealed class EfDistrictStore(AxilDbContext db) : IDistrictStore
         await db.Database.SqlQuery<DayFigure>($"""
             SELECT pi.day AS "Day", count(*)::int AS "Planned", count(*) FILTER (WHERE EXISTS (SELECT 1 FROM visit x WHERE x.plan_item_id = pi.id))::int AS "Done"
             FROM plan_item pi JOIN weekly_plan wp ON wp.id = pi.plan_id
-            WHERE wp.status = 'approved' AND wp.rep_id = ANY({reps}) AND pi.day BETWEEN {from} AND {through}
+            WHERE wp.status = 'approved' AND pi.cancelled_at IS NULL AND wp.rep_id = ANY({reps}) AND pi.day BETWEEN {from} AND {through}
             GROUP BY pi.day ORDER BY pi.day
             """).ToListAsync(ct);
 
@@ -265,7 +265,7 @@ public sealed class EfDistrictStore(AxilDbContext db) : IDistrictStore
 
     public async Task<IReadOnlyList<PlanState>> WeekPlansAsync(Guid[] reps, DateOnly weekStart, CancellationToken ct = default) =>
         await db.Database.SqlQuery<PlanState>($"""
-            SELECT wp.rep_id AS "RepId", wp.status AS "Status", (SELECT count(*) FROM plan_item pi WHERE pi.plan_id = wp.id)::int AS "Visits"
+            SELECT wp.rep_id AS "RepId", wp.status AS "Status", (SELECT count(*) FROM plan_item pi WHERE pi.plan_id = wp.id AND pi.cancelled_at IS NULL)::int AS "Visits"
             FROM weekly_plan wp WHERE wp.week_start = {weekStart} AND wp.rep_id = ANY({reps})
             """).ToListAsync(ct);
 
