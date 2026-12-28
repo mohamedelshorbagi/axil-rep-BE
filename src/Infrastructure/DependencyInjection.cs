@@ -1,3 +1,6 @@
+using AxilRep.Application.CoreRate;
+using AxilRep.Infrastructure.CoreRate;
+using AxilRep.Infrastructure.Export;
 using AxilRep.Application.Admin;
 using AxilRep.Application.Auth;
 using AxilRep.Application.Config;
@@ -236,6 +239,9 @@ public static class DependencyInjection
         services.AddScoped<IPlanChangeStore, EfPlanChangeStore>();
         services.AddScoped<IPlanChangeEvents, NotificationPlanChangeEvents>();
         services.AddScoped<PlanChangeService>();
+        services.AddScoped<ICoreRateStore, EfCoreRateStore>();
+        services.AddScoped<CoreRateService>();
+        services.AddSingleton<ITableExport, ExcelTableExport>();
         services.AddScoped<IPlanPointStore, EfPlanPointStore>();
         services.AddScoped<PlanOptionService>();
         // Maps: an admin sets the provider and key in company settings (/admin/providers/maps); configuration is the fallback until they do.
