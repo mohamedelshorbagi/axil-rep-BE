@@ -46,10 +46,21 @@ public static class PlanEndpoints
         mine.MapPost("/{weekStart}/submit", async (DateOnly weekStart, PlanService svc, ClaimsPrincipal me, HttpContext h, CancellationToken ct) =>
             Result(await svc.SubmitMineAsync(weekStart, Caller(me), Ip(h), ct)));
 
+        // a manager marks their own planned visit done (no GPS)
+        mine.MapPost("/items/{itemId:guid}/done", async (Guid itemId, JoinService svc, ClaimsPrincipal me, HttpContext h, CancellationToken ct) =>
+            Result(await svc.CompleteOwnAsync(itemId, Caller(me), Ip(h), ct)));
+        // district and area managers join or leave a planned visit of somebody below them
+        mine.MapPost("/joined/{itemId:guid}", async (Guid itemId, JoinService svc, ClaimsPrincipal me, HttpContext h, CancellationToken ct) =>
+            Result(await svc.JoinAsync(itemId, Caller(me), Ip(h), ct)));
+        mine.MapDelete("/joined/{itemId:guid}", async (Guid itemId, JoinService svc, ClaimsPrincipal me, HttpContext h, CancellationToken ct) =>
+            Result(await svc.LeaveAsync(itemId, Caller(me), Ip(h), ct)));
+
         // a manager lists and reads the plans of their reps; a rep can read their own by id
         var read = g.MapGroup("").RequireAuthorization(p => p.RequireAssertion(c => c.User.HasClaim("permission", Edit) || c.User.HasClaim("permission", Review)));
         read.MapGet("", async (string? status, Guid? repId, DateOnly? weekStart, int? skip, int? take, PlanService svc, ClaimsPrincipal me, CancellationToken ct) =>
             Result(await svc.ListAsync(new PlanQuery(status, repId, weekStart, skip ?? 0, take ?? 20), Caller(me), ct)));
+        // the planned visits of everybody below the caller for one week
+        read.MapGet("/team/{weekStart}", async (DateOnly weekStart, JoinService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.TeamAsync(weekStart, Caller(me), ct)));
         read.MapGet("/{id:guid}", async (Guid id, PlanService svc, ClaimsPrincipal me, CancellationToken ct) => Result(await svc.GetAsync(id, Caller(me), ct)));
 
         var review = g.MapGroup("").RequireAuthorization($"perm:{Review}");

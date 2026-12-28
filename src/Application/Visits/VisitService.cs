@@ -27,7 +27,7 @@ public sealed class VisitService(IVisitStore store)
         return 2 * r * Math.Asin(Math.Min(1, Math.Sqrt(a)));
     }
 
-    private static bool Sees(VisitView v, VisitCaller who) => v.RepId == who.UserId || (who.CanManage && OrderDeskService.InScope(v.AreaId, who.Scopes));
+    private static bool Sees(VisitView v, VisitCaller who) => v.RepId == who.UserId || v.Participants?.Any(p => p.UserId == who.UserId) == true || (who.CanManage && OrderDeskService.InScope(v.AreaId, who.Scopes));
 
     public async Task<AdminResult<CheckInResult>> CheckInAsync(CheckInInput i, VisitCaller who, string? ip, CancellationToken ct = default)
     {

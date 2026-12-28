@@ -18,6 +18,7 @@ public sealed class PlanService(IPlanStore store, IPlanEvents events, ICompanyCo
     private static AdminResult<T> Fail<T>(AdminError e, string m) => AdminResult<T>.Fail(e, m);
     private static string Json(object o) => JsonSerializer.Serialize(o, Web);
     private static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+    private const string Changed = "A visit of this plan changed in the meantime or two visits clash. Open the plan again";
 
     private async Task<(int WeekStartDay, int ReasonMin)> SettingsAsync(CancellationToken ct)
     {
@@ -43,6 +44,9 @@ public sealed class PlanService(IPlanStore store, IPlanEvents events, ICompanyCo
     private async Task<bool> ReviewsAsync(PlanView p, PlanCaller who, CancellationToken ct)
     {
         if (!who.CanReview) return false;
+        // a manager's own plan is seen only from above it; a rep's plan also by the managers of the rep's areas
+        if (await store.IsBelowAsync(p.RepId, who.UserId, ct)) return true;
+        if (await store.PersonAsync(p.RepId, ct) is { IsFieldManager: true }) return (await store.PersonAsync(who.UserId, ct))?.IsAdmin == true;
         if (who.Scopes.Contains("global")) return true;
         var areas = await store.RepAreasAsync(p.RepId, ct);
         return areas.Any(a => OrderDeskService.InScope(a, who.Scopes));
@@ -73,6 +77,7 @@ public sealed class PlanService(IPlanStore store, IPlanEvents events, ICompanyCo
         if (rows.Failure is not null) return Fail<PlanView>(AdminError.Invalid, rows.Failure);
         var (result, planId) = await store.SaveAsync(who.UserId, weekStart, rows.Days!, who.UserId,
             new AuditRecord(who.UserId, "plan.save", "weekly_plan", null, AfterJson: Json(new { weekStart, days = rows.Days!.Count, visits = rows.Days.Sum(d => d.Items.Count) }), Ip: ip), ct);
+        if (result == PlanWrite.Refused) return Fail<PlanView>(AdminError.Conflict, Changed);
         if (result == PlanWrite.Locked) return Fail<PlanView>(AdminError.Conflict, "A submitted plan cannot be changed. Wait for the decision");
         return AdminResult<PlanView>.Ok(await WithStatsAsync((await store.GetAsync(planId, ct))!, ct));
     }
@@ -156,6 +161,7 @@ public sealed class PlanService(IPlanStore store, IPlanEvents events, ICompanyCo
         if (rows.Failure is not null) return Fail<CopyWeekResult>(AdminError.Invalid, rows.Failure);
         var (result, planId) = await store.SaveAsync(who.UserId, weekStart, rows.Days!, who.UserId,
             new AuditRecord(who.UserId, "plan.copy_week", "weekly_plan", null, AfterJson: Json(new { weekStart, copiedFrom = sourceWeekStart, visits = rows.Days!.Sum(x => x.Items.Count), skipped = skipped.Count }), Ip: ip), ct);
+        if (result == PlanWrite.Refused) return Fail<CopyWeekResult>(AdminError.Conflict, Changed);
         if (result == PlanWrite.Locked) return Fail<CopyWeekResult>(AdminError.Conflict, "A submitted plan cannot be changed. Wait for the decision");
         return AdminResult<CopyWeekResult>.Ok(new CopyWeekResult(await WithStatsAsync((await store.GetAsync(planId, ct))!, ct), skipped));
     }
@@ -165,7 +171,9 @@ public sealed class PlanService(IPlanStore store, IPlanEvents events, ICompanyCo
     public async Task<AdminResult<PlanPage>> ListAsync(PlanQuery q, PlanCaller who, CancellationToken ct = default)
     {
         if (!who.CanReview && !who.CanEdit) return Fail<PlanPage>(AdminError.Forbidden, "You cannot see plans");
-        var filter = who.CanReview ? new PlanFilter(null, OrderDeskService.AreasOf(new DeskCaller(who.UserId, who.Scopes))) : new PlanFilter(who.UserId, null);
+        var filter = who.CanReview
+            ? new PlanFilter(null, OrderDeskService.AreasOf(new DeskCaller(who.UserId, who.Scopes)), who.UserId, (await store.PersonAsync(who.UserId, ct))?.IsAdmin == true)
+            : new PlanFilter(who.UserId, null);
         var query = q with { Skip = Math.Max(0, q.Skip), Take = Math.Clamp(q.Take, 1, 100), RepId = who.CanReview ? q.RepId : null, Status = Blank(q.Status) };
         if (query.Status is not null && query.Status is not ("draft" or "submitted" or "approved" or "rejected")) return Fail<PlanPage>(AdminError.Invalid, "Unknown status");
         return AdminResult<PlanPage>.Ok(await store.ListAsync(query, filter, ct));
@@ -190,6 +198,8 @@ public sealed class PlanService(IPlanStore store, IPlanEvents events, ICompanyCo
         var p = await store.GetAsync(id, ct);
         if (p is null || !await ReviewsAsync(p, who, ct)) return (null, Fail<PlanView>(AdminError.NotFound, "Plan not found"));
         if (p.RepId == who.UserId) return (null, Fail<PlanView>(AdminError.Forbidden, "You cannot decide your own plan"));
+        if (await store.PersonAsync(p.RepId, ct) is { IsFieldManager: true } owner && owner.ManagerId != who.UserId)
+            return (null, Fail<PlanView>(AdminError.Forbidden, "A manager's plan is decided by their direct manager"));
         if (p.Status != "submitted") return (null, Fail<PlanView>(AdminError.Conflict, "Only a submitted plan can be decided"));
         return (p, null);
     }
@@ -212,6 +222,7 @@ public sealed class PlanService(IPlanStore store, IPlanEvents events, ICompanyCo
         {
             case PlanWrite.NotFound: return Fail<PlanView>(AdminError.NotFound, "Plan not found");
             case PlanWrite.WrongStatus or PlanWrite.Locked: return Fail<PlanView>(AdminError.Conflict, "Only a submitted plan can be decided");
+            case PlanWrite.Refused: return Fail<PlanView>(AdminError.Conflict, Changed);
         }
         var done = await WithStatsAsync((await store.GetAsync(id, ct))!, ct);
         await TellAsync(done, true, replacement is not null, ct);
@@ -256,6 +267,9 @@ public sealed class PlanService(IPlanStore store, IPlanEvents events, ICompanyCo
         var doctors = (await store.AssignedDoctorsAsync(repId, ct)).ToDictionary(d => d.Id);
         var pharmacies = (await store.LinkedPharmaciesAsync(repId, ct)).Select(p => p.Id).ToHashSet();
         var rows = new List<PlanDayRow>();
+        // a district or area manager cannot be in two visits at once, counting the ones they joined
+        var isManager = (await store.PersonAsync(repId, ct))?.IsFieldManager == true;
+        var joined = isManager ? (await store.JoinedSlotsAsync(repId, weekStart, ct)).Select(s => (s.Day, s.Time)).ToHashSet() : [];
         foreach (var d in days.OrderBy(d => d.Day))
         {
             if (d.Day < weekStart || d.Day > weekStart.AddDays(6)) return Bad($"{d.Day:yyyy-MM-dd} is outside the plan's week");
@@ -268,10 +282,13 @@ public sealed class PlanService(IPlanStore store, IPlanEvents events, ICompanyCo
             if (items.Count > 0 && !type.AllowsVisits) return Bad($"{d.Day:yyyy-MM-dd} is a {type.NameEn.ToLowerInvariant()} day and takes no visits");
             if (items.Count > MaxItemsPerDay) return Bad($"At most {MaxItemsPerDay} visits a day");
             var seenDoctors = new HashSet<Guid>(); var seenPharmacies = new HashSet<Guid>(); var list = new List<PlanItemRow>();
+            var times = new HashSet<string>(StringComparer.Ordinal);
             foreach (var i in items)
             {
                 if ((i.DoctorId is null) == (i.PharmacyId is null)) return Bad("Each visit is to a doctor or to a pharmacy");
                 if (!TimeOnly.TryParseExact(i.Time, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time)) return Bad("Visit times are HH:mm");
+                if (isManager && (!times.Add(i.Time!) || joined.Contains((d.Day, i.Time!))))
+                    return Bad($"You already have a visit on {d.Day:yyyy-MM-dd} at {i.Time}");
                 var reason = Blank(i.OutsideReason);
                 if (reason is { Length: > MaxReason }) return Bad($"A reason is limited to {MaxReason} characters");
                 if (i.DoctorId is { } docId)
@@ -292,7 +309,24 @@ public sealed class PlanService(IPlanStore store, IPlanEvents events, ICompanyCo
             }
             rows.Add(new PlanDayRow(d.Day, typeCode, note, list.OrderBy(x => x.Time, StringComparer.Ordinal).ToList()));
         }
-        return new Built(rows, null);
+        return await KeptVisitsProblemAsync(repId, weekStart, rows, ct) is { } problem ? Bad(problem) : new Built(rows, null);
+    }
+
+    /// <summary>A rewrite must keep a visit that was already made, and cannot move a joined visit to a time one of the people on it is taken.</summary>
+    private async Task<string?> KeptVisitsProblemAsync(Guid repId, DateOnly weekStart, IReadOnlyList<PlanDayRow> after, CancellationToken ct)
+    {
+        var id = await store.FindAsync(repId, weekStart, ct);
+        var before = id is null ? null : await store.GetAsync(id.Value, ct);
+        foreach (var item in before?.Days.SelectMany(d => d.Items) ?? [])
+        {
+            var kept = after.FirstOrDefault(d => d.Day == item.Day)?.Items.FirstOrDefault(i => i.DoctorId == item.DoctorId && i.PharmacyId == item.PharmacyId);
+            if (item.Done && (kept is null || kept.Time != item.Time)) return $"The visit to {item.Name} was already made and cannot be changed";
+            if (kept is null || kept.Time == item.Time) continue;
+            foreach (var p in item.Participants ?? [])
+                if (await store.BusyAsync(p.UserId, item.Day, kept.Time, item.Id, ct))
+                    return $"{p.Name} joined the visit to {item.Name} and has another visit at {kept.Time}";
+        }
+        return null;
     }
 
     /// <summary>A visit is outside the usual hours when the weekday is not one the doctor allows or the time is outside the doctor's window.</summary>

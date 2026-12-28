@@ -1,4 +1,5 @@
 using AxilRep.Application.Admin;
+using AxilRep.Application.Plans;
 using AxilRep.Application.Visits;
 using AxilRep.Infrastructure.Admin;
 using AxilRep.Infrastructure.Persistence;
@@ -13,12 +14,53 @@ public sealed class EfVisitStore(AxilDbContext db) : IVisitStore
         SELECT v.id AS "Id", v.rep_id AS "RepId", u.full_name AS "RepName", v.doctor_id AS "DoctorId", d.full_name AS "DoctorName", v.pharmacy_id AS "PharmacyId", p.name AS "PharmacyName",
                coalesce(d.area_id, p.area_id) AS "AreaId", v.plan_item_id AS "PlanItemId", v.status AS "Status", v.latitude AS "Latitude", v.longitude AS "Longitude", v.accuracy_m AS "AccuracyM",
                v.distance_m AS "DistanceM", v.within_zone AS "WithinZone", v.reason AS "Reason", v.mock_location AS "MockLocation", v.device_time AS "DeviceTime", v.created_at AS "CreatedAt",
-               v.completed_at AS "CompletedAt", v.signature_file_id AS "SignatureFileId"
+               v.completed_at AS "CompletedAt", v.signature_file_id AS "SignatureFileId", v.check_in_method AS "CheckInMethod"
         FROM visit v
         JOIN app_user u ON u.id = v.rep_id
         LEFT JOIN doctor d ON d.id = v.doctor_id
         LEFT JOIN pharmacy p ON p.id = v.pharmacy_id
         """;
+
+    private sealed class Row
+    {
+        public Guid Id { get; set; }
+        public Guid RepId { get; set; }
+        public string RepName { get; set; } = "";
+        public Guid? DoctorId { get; set; }
+        public string? DoctorName { get; set; }
+        public Guid? PharmacyId { get; set; }
+        public string? PharmacyName { get; set; }
+        public Guid? AreaId { get; set; }
+        public Guid? PlanItemId { get; set; }
+        public string Status { get; set; } = "";
+        public decimal? Latitude { get; set; }
+        public decimal? Longitude { get; set; }
+        public decimal? AccuracyM { get; set; }
+        public decimal? DistanceM { get; set; }
+        public bool? WithinZone { get; set; }
+        public string? Reason { get; set; }
+        public bool MockLocation { get; set; }
+        public DateTimeOffset? DeviceTime { get; set; }
+        public DateTimeOffset CreatedAt { get; set; }
+        public DateTimeOffset? CompletedAt { get; set; }
+        public Guid? SignatureFileId { get; set; }
+        public string CheckInMethod { get; set; } = "";
+    }
+
+    private sealed class PersonRow { public Guid Key { get; set; } public Guid UserId { get; set; } public string Name { get; set; } = ""; }
+
+    /// <summary>Runs a visit query and adds who took part in each visit besides its owner.</summary>
+    private async Task<List<VisitView>> ViewsAsync(string sql, object[] args, CancellationToken ct)
+    {
+        var rows = await db.Database.SqlQueryRaw<Row>(sql, args).ToListAsync(ct);
+        var ids = rows.Select(r => r.Id).ToArray();
+        var people = (await db.Database.SqlQuery<PersonRow>($"""
+            SELECT j.visit_id AS "Key", j.manager_id AS "UserId", u.full_name AS "Name" FROM joint_visit j JOIN app_user u ON u.id = j.manager_id
+            WHERE j.visit_id = ANY({ids}) AND j.status IN ('accepted', 'done') ORDER BY j.decided_at, j.id
+            """).ToListAsync(ct)).ToLookup(p => p.Key, p => new VisitParticipant(p.UserId, p.Name));
+        return rows.Select(r => new VisitView(r.Id, r.RepId, r.RepName, r.DoctorId, r.DoctorName, r.PharmacyId, r.PharmacyName, r.AreaId, r.PlanItemId, r.Status, r.Latitude, r.Longitude, r.AccuracyM,
+            r.DistanceM, r.WithinZone, r.Reason, r.MockLocation, r.DeviceTime, r.CreatedAt, r.CompletedAt, r.SignatureFileId, r.CheckInMethod, people[r.Id].ToList())).ToList();
+    }
 
     public async Task<decimal> RadiusAsync(CancellationToken ct = default)
     {
@@ -62,10 +104,10 @@ public sealed class EfVisitStore(AxilDbContext db) : IVisitStore
     }
 
     public async Task<VisitView?> ByClientIdAsync(Guid clientVisitId, CancellationToken ct = default) =>
-        (await db.Database.SqlQueryRaw<VisitView>(VisitSelect + " WHERE v.client_visit_id = {0}", clientVisitId).ToListAsync(ct)).SingleOrDefault();
+        (await ViewsAsync(VisitSelect + " WHERE v.client_visit_id = {0}", [clientVisitId], ct)).SingleOrDefault();
 
     public async Task<VisitView?> GetAsync(Guid id, CancellationToken ct = default) =>
-        (await db.Database.SqlQueryRaw<VisitView>(VisitSelect + " WHERE v.id = {0}", id).ToListAsync(ct)).SingleOrDefault();
+        (await ViewsAsync(VisitSelect + " WHERE v.id = {0}", [id], ct)).SingleOrDefault();
 
     public async Task<bool> CreateAsync(Guid id, Guid rep, CheckInInput i, decimal? distance, bool withinZone, string? reason, AuditRecord audit, CancellationToken ct = default)
     {
@@ -101,7 +143,7 @@ public sealed class EfVisitStore(AxilDbContext db) : IVisitStore
         object[] args = [hasOnly, rep, hasStatus, q.Status ?? "", hasRep, q.RepId ?? Guid.Empty, hasDoc, q.DoctorId ?? Guid.Empty, hasPh, q.PharmacyId ?? Guid.Empty,
             hasFrom, new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero), hasTo, new DateTimeOffset(to.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero), q.FlaggedOnly, allAreas || hasOnly, area];
         var total = await db.Database.SqlQueryRaw<int>("SELECT count(*)::int AS \"Value\" FROM visit v LEFT JOIN doctor d ON d.id = v.doctor_id LEFT JOIN pharmacy p ON p.id = v.pharmacy_id" + where, args).SingleAsync(ct);
-        var items = await db.Database.SqlQueryRaw<VisitView>(VisitSelect + where + " ORDER BY v.created_at DESC LIMIT {17} OFFSET {18}", [.. args, q.Take, q.Skip]).ToListAsync(ct);
+        var items = await ViewsAsync(VisitSelect + where + " ORDER BY v.created_at DESC LIMIT {17} OFFSET {18}", [.. args, q.Take, q.Skip], ct);
         return new VisitPage(items, total);
     }
 

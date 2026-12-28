@@ -24,6 +24,8 @@ public sealed class InMemoryPlanStore : IPlanStore
     public Dictionary<Guid, List<PlanDoctor>> Doctors { get; } = [];
     public Dictionary<Guid, List<PlanPharmacy>> Pharmacies { get; } = [];
     public List<AuditRecord> Audits { get; } = [];
+    public Dictionary<Guid, PlanPerson> People { get; } = [];
+    public Dictionary<Guid, List<BusySlot>> Joined { get; } = [];
     public List<DayTypeInfo> DayTypes { get; } = [new("field", "Field work", "عمل ميداني", true), new("office", "Office", "مكتب", false), new("leave", "Leave", "إجازة", false)];
 
     public PlanView? ViewOf(Plan p)
@@ -81,6 +83,18 @@ public sealed class InMemoryPlanStore : IPlanStore
         p.Events.Add((p.Status, by, reason, null)); Audits.Add(audit);
         return Task.FromResult(PlanWrite.Ok);
     }
+
+    public Task<PlanPerson?> PersonAsync(Guid userId, CancellationToken ct = default) => Task.FromResult(People.GetValueOrDefault(userId));
+    public Task<bool> IsBelowAsync(Guid userId, Guid managerId, CancellationToken ct = default)
+    {
+        for (var at = People.GetValueOrDefault(userId)?.ManagerId; at is { } id; at = People.GetValueOrDefault(id)?.ManagerId)
+            if (id == managerId) return Task.FromResult(true);
+        return Task.FromResult(false);
+    }
+    public Task<IReadOnlyList<BusySlot>> JoinedSlotsAsync(Guid userId, DateOnly weekStart, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<BusySlot>>(Joined.GetValueOrDefault(userId, []).Where(s => s.Day >= weekStart && s.Day <= weekStart.AddDays(6)).ToList());
+    public Task<bool> BusyAsync(Guid userId, DateOnly day, string time, Guid? exceptItem, CancellationToken ct = default) =>
+        Task.FromResult(Joined.GetValueOrDefault(userId, []).Contains(new BusySlot(day, time)));
 
     public Task<(Guid? UserId, string Locale)?> GetRepRecipientAsync(Guid repId, CancellationToken ct = default) => Task.FromResult<(Guid? UserId, string Locale)?>((repId, "en"));
 }

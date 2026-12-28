@@ -11,7 +11,7 @@ public sealed class EfPlanPointStore(AxilDbContext db) : IPlanPointStore
         var doctors = await db.Database.SqlQuery<PointRow>($"""
             SELECT d.id AS "Id", d.latitude::float8 AS "Latitude", d.longitude::float8 AS "Longitude"
             FROM doctor_assignment a JOIN doctor d ON d.id = a.doctor_id AND d.active
-            WHERE a.rep_id = {repId} AND a.ended_at IS NULL AND d.latitude IS NOT NULL AND d.longitude IS NOT NULL
+            WHERE (a.rep_id = {repId} OR (is_field_manager({repId}) AND is_below(a.rep_id, {repId}))) AND a.ended_at IS NULL AND d.latitude IS NOT NULL AND d.longitude IS NOT NULL
             """).ToListAsync(ct);
         var result = doctors.Select(p => new PlanPoint(p.Id, true, p.Latitude, p.Longitude)).ToList();
         if (includePharmacies)

@@ -1,4 +1,5 @@
 using AxilRep.Application.Admin;
+using AxilRep.Application.Plans;
 
 namespace AxilRep.Application.Visits;
 
@@ -16,7 +17,11 @@ public sealed record CompleteInput(Guid? SignatureFileId);
 public sealed record VisitQuery(string? Status, Guid? RepId, Guid? DoctorId, Guid? PharmacyId, DateOnly? From, DateOnly? To, bool FlaggedOnly, int Skip, int Take);
 
 public sealed record VisitView(Guid Id, Guid RepId, string RepName, Guid? DoctorId, string? DoctorName, Guid? PharmacyId, string? PharmacyName, Guid? AreaId, Guid? PlanItemId, string Status,
-    decimal Latitude, decimal Longitude, decimal? AccuracyM, decimal? DistanceM, bool WithinZone, string? Reason, bool MockLocation, DateTimeOffset? DeviceTime, DateTimeOffset CreatedAt, DateTimeOffset? CompletedAt, Guid? SignatureFileId);
+    decimal? Latitude, decimal? Longitude, decimal? AccuracyM, decimal? DistanceM, bool? WithinZone, string? Reason, bool MockLocation, DateTimeOffset? DeviceTime, DateTimeOffset CreatedAt, DateTimeOffset? CompletedAt, Guid? SignatureFileId,
+    string CheckInMethod = "gps", IReadOnlyList<VisitParticipant>? Participants = null)
+{
+    public int VisitType => 1 + (Participants?.Count ?? 0);
+}
 public sealed record VisitPage(IReadOnlyList<VisitView> Items, int Total);
 public sealed record ReportView(Guid VisitId, string? Notes, string? NextAction, DateOnly? NextVisitDate);
 public sealed record SampleLineView(Guid Id, Guid ProductId, string Code, string NameEn, string NameAr, int Units);

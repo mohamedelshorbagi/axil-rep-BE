@@ -134,6 +134,7 @@ public sealed class FieldWorkService(IFieldWorkStore store, NotificationService 
         if (i.ManagerId == who.UserId) return Fail<JointVisitView>(AdminError.Invalid, "Pick a manager other than yourself.");
         var m = await store.UserAsync(i.ManagerId, ct);
         if (m is null || !m.Active) return Fail<JointVisitView>(AdminError.NotFound, "Manager not found.");
+        if (!await store.IsBelowAsync(who.UserId, i.ManagerId, ct)) return Fail<JointVisitView>(AdminError.Invalid, "Pick a manager above you.");
         if (i.PlanItemId is { } p && !await store.PlanItemOwnedAsync(who.UserId, p, ct)) return Fail<JointVisitView>(AdminError.NotFound, "Planned visit not found.");
         if (i.VisitId is { } v && (await store.VisitAsync(v, ct))?.RepId != who.UserId) return Fail<JointVisitView>(AdminError.NotFound, "Visit not found.");
         var id = await store.CreateJointAsync(who.UserId, i with { Note = note }, new AuditRecord(who.UserId, "joint_visit.request", "joint_visit", null, AfterJson: Json(new { i.ManagerId, i.PlanItemId, i.VisitId }), Ip: ip), ct);
@@ -164,8 +165,14 @@ public sealed class FieldWorkService(IFieldWorkStore store, NotificationService 
         {
             case JointOutcome.NotFound: return Fail<JointVisitView>(AdminError.NotFound, "Joint visit not found.");
             case JointOutcome.WrongStatus: return Fail<JointVisitView>(AdminError.Conflict, $"A {j.Status} joint visit cannot become {to}.");
+            case JointOutcome.Refused: return Fail<JointVisitView>(AdminError.Conflict, "You cannot join this visit: it may be full, completed or cancelled, or you have another visit at that time.");
         }
         await TellAsync(j.RequestedBy, "joint_visit.answered", new() { ["manager"] = j.ManagerName, ["status"] = to }, "joint_visit", id, ct);
+        // a manager already on the visit hears that another person joined it
+        if (to == "accepted")
+            foreach (var other in await store.OthersOnVisitAsync(id, who.UserId, ct))
+                if (other.Id != j.RequestedBy)
+                    await TellAsync(other.Id, "joint_visit.also_joined", new() { ["manager"] = j.ManagerName, ["owner"] = j.RequestedByName }, "joint_visit", id, ct);
         return AdminResult<JointVisitView>.Ok((await store.GetJointAsync(id, ct))!);
     }
 
