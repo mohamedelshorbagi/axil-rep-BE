@@ -16,7 +16,7 @@ public static class FrequencyEndpoints
 {
     public static void MapFrequencyEndpoints(this WebApplication app)
     {
-        app.MapGroup("/frequency").WithTags("Doctor Frequency").RequireAuthorization().RequireModule("plans")
+        app.MapGroup("/frequency").WithTags("Doctor Frequency").RequireAuthorization().RequireModule("weekly_plans")
             .MapGet("", async (string? month, Guid? userId, string? format, string? lang, FrequencyService s, CoreRateService rate, ITableExport excel, PrintService print, HttpContext http, ClaimsPrincipal me, CancellationToken ct) =>
             {
                 var viewer = Guid.TryParse(me.FindFirstValue("sub"), out var id) ? id : Guid.Empty;

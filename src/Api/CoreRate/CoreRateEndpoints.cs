@@ -21,7 +21,7 @@ public static class CoreRateEndpoints
 
     public static void MapCoreRateEndpoints(this WebApplication app)
     {
-        var g = app.MapGroup("/core-rate").WithTags("Core Rate").RequireAuthorization().RequireModule("plans");
+        var g = app.MapGroup("/core-rate").WithTags("Core Rate").RequireAuthorization().RequireModule("weekly_plans");
 
         g.MapGet("/employees", async (CoreRateService s, ClaimsPrincipal me, CancellationToken ct) => Result(await s.EmployeesAsync(Me(me), ct)));
 
