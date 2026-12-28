@@ -43,6 +43,7 @@ On 2026-12-03 the project owner accepted every item Claude had proposed. GitHub 
 | Microsoft.AspNetCore.Mvc.Testing | 10.0.15 | tests |
 | Swashbuckle.AspNetCore.SwaggerUI | 11.0.1 | Api (Swagger UI page over the built-in OpenAPI document; approved by the owner on 2026-12-12) |
 | FirebaseAdmin | 3.7.1 | Infrastructure (FCM push adapter; approved by the owner on 2026-12-04) |
+| ClosedXML | 0.105.1 | Infrastructure (.xlsx export of reports; MIT; approved by the owner on 2026-12-28) |
 | Npgsql | 10.0.4 | tests (raw SQL fixtures) |
 | xunit 2.9.3, xunit.runner.visualstudio 3.1.4, Microsoft.NET.Test.Sdk 17.14.1, coverlet.collector 6.0.4 | as listed | tests |
 

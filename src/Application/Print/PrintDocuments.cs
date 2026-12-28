@@ -37,8 +37,14 @@ public static class PrintDocuments
         ["amount_egp"] = ("Amount (EGP)", "المبلغ (جم)"), ["rep"] = ("Rep", "المندوب"), ["visits"] = ("Visits", "الزيارات"), ["completed"] = ("Completed", "المكتملة"),
         ["outside_zone"] = ("Outside zone", "خارج النطاق"), ["mock_location"] = ("Mock location", "موقع وهمي"), ["source"] = ("Source", "المصدر"), ["at"] = ("At", "الوقت"),
         ["within_zone"] = ("Within zone", "داخل النطاق"), ["distance_m"] = ("Distance (m)", "المسافة (م)"), ["reason"] = ("Reason", "السبب"), ["last_visit"] = ("Last visit", "آخر زيارة"),
+        ["core_rate"] = ("Core Rate", "المعدل الأساسي"), ["role"] = ("Role", "الدور"), ["target"] = ("Target", "المستهدف"),
+        ["working_days"] = ("Working days", "أيام العمل"), ["avg_per_day"] = ("Average per working day", "المتوسط لكل يوم عمل"), ["achievement_pct"] = ("Achievement %", "نسبة التحقيق %"),
+        ["medical_rep"] = ("Medical Rep", "مندوب طبي"), ["district_manager"] = ("District Manager", "مدير المقاطعة"), ["area_manager"] = ("Area Manager", "مدير المنطقة"),
         ["days_since"] = ("Days since", "أيام منذ"), ["product_code"] = ("Product code", "كود المنتج"), ["batch"] = ("Batch", "التشغيلة"), ["yes"] = ("yes", "نعم"), ["no"] = ("no", "لا")
     };
+
+    /// <summary>A column or value name in the reader's language; the key itself when unknown.</summary>
+    public static string Label(string key, string lang) => T(key, lang);
 
     private static string T(string key, string lang) => L.TryGetValue(key, out var v) ? (lang == "ar" ? v.Ar : v.En) : key;
     private static string E(string? s) => WebUtility.HtmlEncode(s ?? "");

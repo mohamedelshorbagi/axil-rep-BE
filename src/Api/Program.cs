@@ -1,3 +1,4 @@
+using AxilRep.Api.CoreRate;
 using System.Threading.RateLimiting;
 using AxilRep.Api.Admin;
 using AxilRep.Api.Auth;
@@ -135,6 +136,7 @@ app.MapPharmacyStockEndpoints();
 app.MapFieldWorkEndpoints();
 app.MapSyncEndpoints();
 app.MapReportEndpoints();
+app.MapCoreRateEndpoints();
 app.MapForecastEndpoints();
 app.MapSuggestionEndpoints();
 app.MapFileEndpoints();
