@@ -8,6 +8,8 @@ public interface IAdminStore
     Task<bool> EmailTakenAsync(string email, Guid? exceptUserId, CancellationToken ct = default);
     Task<bool> PhoneTakenAsync(string phone, Guid? exceptUserId, CancellationToken ct = default);
     Task<Guid?> GetManagerIdAsync(Guid userId, CancellationToken ct = default);
+    /// <summary>Every user holding at least one of the roles, active or not, ordered by name.</summary>
+    Task<IReadOnlyList<HierarchyMember>> ListByRolesAsync(IReadOnlyList<string> roleCodes, CancellationToken ct = default);
 
     Task<IReadOnlyList<RoleInfo>> ListRolesAsync(CancellationToken ct = default);
     Task<IReadOnlyList<PermissionInfo>> ListPermissionsAsync(CancellationToken ct = default);

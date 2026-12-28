@@ -63,6 +63,15 @@ public sealed class EfAdminStore(AxilDbContext db, TimeProvider clock) : IAdminS
     public async Task<Guid?> GetManagerIdAsync(Guid userId, CancellationToken ct = default) =>
         await db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => u.ManagerId).FirstOrDefaultAsync(ct);
 
+    public async Task<IReadOnlyList<HierarchyMember>> ListByRolesAsync(IReadOnlyList<string> roleCodes, CancellationToken ct = default)
+    {
+        var held = from ur in db.UserRoles.AsNoTracking() join r in db.Roles.AsNoTracking() on ur.RoleId equals r.Id
+                   select new { ur.UserId, r.Code };
+        var rows = await db.Users.AsNoTracking().Where(u => held.Any(h => h.UserId == u.Id && roleCodes.Contains(h.Code)))
+            .OrderBy(u => u.FullName).ThenBy(u => u.Id).ToListAsync(ct);
+        return (await Summaries(rows, ct)).Select(u => new HierarchyMember(u.Id, u.FullName, u.IsActive, u.Roles, u.ManagerId)).ToList();
+    }
+
     public async Task<IReadOnlyList<RoleInfo>> ListRolesAsync(CancellationToken ct = default)
     {
         var roles = await db.Roles.AsNoTracking().OrderBy(r => r.Hierarchy).ThenBy(r => r.Code).ToListAsync(ct);

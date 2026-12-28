@@ -19,7 +19,7 @@ public sealed class AdminService(IAdminStore store, AuthService auth, IAuthStore
     {
         var email = string.IsNullOrWhiteSpace(r.Email) ? null : r.Email.Trim();
         var phone = NormalizePhone(r.Phone);
-        var invalid = await ValidateUserFieldsAsync(null, r.FullName, email, phone, r.Locale, r.ManagerId, ct);
+        var invalid = await ValidateUserFieldsAsync(null, r.FullName, email, phone, r.Locale, r.ManagerId, r.RoleCodes ?? [], ct);
         if (invalid is not null) return AdminResult<CreateUserResult>.Fail(invalid.Value.Error, invalid.Value.Message);
 
         var roleCodes = (r.RoleCodes ?? []).Distinct().ToList();
@@ -46,7 +46,9 @@ public sealed class AdminService(IAdminStore store, AuthService auth, IAuthStore
         if (existing is null) return AdminResult<UserSummary>.Fail(AdminError.NotFound, "User not found");
         var email = string.IsNullOrWhiteSpace(r.Email) ? null : r.Email.Trim();
         var phone = NormalizePhone(r.Phone);
-        var invalid = await ValidateUserFieldsAsync(id, r.FullName, email, phone, r.Locale, r.ManagerId, ct);
+        // the level rule applies when the manager changes, so older data does not block editing a name or phone
+        var rolesToCheck = r.ManagerId != existing.ManagerId ? existing.Roles : null;
+        var invalid = await ValidateUserFieldsAsync(id, r.FullName, email, phone, r.Locale, r.ManagerId, rolesToCheck, ct);
         if (invalid is not null) return AdminResult<UserSummary>.Fail(invalid.Value.Error, invalid.Value.Message);
 
         var request = r with { FullName = r.FullName.Trim(), Email = email, Phone = phone, Locale = r.Locale ?? existing.Locale };
@@ -105,6 +107,33 @@ public sealed class AdminService(IAdminStore store, AuthService auth, IAuthStore
         return AdminResult<bool>.Ok(true);
     }
 
+    public Task<IReadOnlyList<HierarchyMember>> ListHierarchyAsync(CancellationToken ct = default) =>
+        store.ListByRolesAsync(HierarchyRules.Roles, ct);
+
+    /// <summary>Changes only who the employee reports to. A null manager removes the link.</summary>
+    public async Task<AdminResult<HierarchyMember>> SetManagerAsync(Guid id, Guid? managerId, Guid actor, string? ip, CancellationToken ct = default)
+    {
+        AdminResult<HierarchyMember> Invalid(string message) => AdminResult<HierarchyMember>.Fail(AdminError.Invalid, message);
+
+        var user = await store.GetUserAsync(id, ct);
+        if (user is null) return AdminResult<HierarchyMember>.Fail(AdminError.NotFound, "User not found");
+        if (!HierarchyRules.HasManagerLevel(user.Roles)) return Invalid("This user has no place under a manager in the hierarchy");
+
+        if (managerId is { } m)
+        {
+            if (m == id) return Invalid("A user cannot be their own manager");
+            if (await store.GetUserAsync(m, ct) is not { } manager) return Invalid("Manager not found");
+            if (!manager.IsActive) return Invalid("The manager is not active");
+            if (HierarchyRules.Check(user.Roles, manager.Roles) is { } level) return Invalid(level);
+            if (await LeadsBackAsync(id, m, ct)) return Invalid("This manager would create a reporting loop");
+        }
+
+        if (user.ManagerId != managerId)
+            await store.UpdateUserAsync(id, new UpdateUserRequest(user.FullName, user.Email, user.Phone, user.Locale, managerId), user.Phone,
+                new AuditRecord(actor, "user.manager", "user", id.ToString(), Json(new { user.ManagerId }), Json(new { ManagerId = managerId }), ip), ct);
+        return AdminResult<HierarchyMember>.Ok(new HierarchyMember(user.Id, user.FullName, user.IsActive, user.Roles, managerId));
+    }
+
     public Task<IReadOnlyList<RoleInfo>> ListRolesAsync(CancellationToken ct = default) => store.ListRolesAsync(ct);
     public Task<IReadOnlyList<PermissionInfo>> ListPermissionsAsync(CancellationToken ct = default) => store.ListPermissionsAsync(ct);
 
@@ -129,7 +158,7 @@ public sealed class AdminService(IAdminStore store, AuthService auth, IAuthStore
     // ---- validation -------------------------------------------------------------------------------------------
 
     private async Task<(AdminError Error, string Message)?> ValidateUserFieldsAsync(
-        Guid? userId, string? fullName, string? email, string? phone, string? locale, Guid? managerId, CancellationToken ct)
+        Guid? userId, string? fullName, string? email, string? phone, string? locale, Guid? managerId, IReadOnlyList<string>? roles, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(fullName)) return (AdminError.Invalid, "Full name is required");
         if (email is null && phone is null) return (AdminError.Invalid, "An e-mail or a phone number is required");
@@ -142,13 +171,20 @@ public sealed class AdminService(IAdminStore store, AuthService auth, IAuthStore
         if (managerId is { } m)
         {
             if (m == userId) return (AdminError.Invalid, "A user cannot be their own manager");
-            if (await store.GetUserAsync(m, ct) is null) return (AdminError.Invalid, "Manager not found");
-            // the manager chain must not lead back to the user (no cycles)
-            var seen = new HashSet<Guid>();
-            for (Guid? cursor = m; cursor is { } c && seen.Add(c); cursor = await store.GetManagerIdAsync(c, ct))
-                if (c == userId) return (AdminError.Invalid, "This manager would create a reporting loop");
+            if (await store.GetUserAsync(m, ct) is not { } manager) return (AdminError.Invalid, "Manager not found");
+            if (await LeadsBackAsync(userId, m, ct)) return (AdminError.Invalid, "This manager would create a reporting loop");
+            if (roles is not null && HierarchyRules.Check(roles, manager.Roles) is { } level) return (AdminError.Invalid, level);
         }
         return null;
+    }
+
+    /// <summary>True when the chain above the manager reaches the user (a cycle).</summary>
+    private async Task<bool> LeadsBackAsync(Guid? userId, Guid managerId, CancellationToken ct)
+    {
+        var seen = new HashSet<Guid>();
+        for (Guid? cursor = managerId; cursor is { } c && seen.Add(c); cursor = await store.GetManagerIdAsync(c, ct))
+            if (c == userId) return true;
+        return false;
     }
 
     private async Task<string?> ValidateRolesAsync(IReadOnlyList<string> codes, CancellationToken ct)

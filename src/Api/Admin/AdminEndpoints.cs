@@ -6,6 +6,7 @@ using AxilRep.Application.Providers;
 namespace AxilRep.Api.Admin;
 
 public sealed record ActiveRequest(bool Enabled);
+public sealed record ManagerRequest(Guid? ManagerId);
 public sealed record CodesRequest(IReadOnlyList<string> Codes);
 public sealed record ScopesRequest(IReadOnlyList<ScopeInput> Scopes);
 
@@ -56,6 +57,15 @@ public static class AdminEndpoints
             var res = await svc.ResendPasswordLinkAsync(id, Actor(me), Ip(h), audit, ct);
             return res.Succeeded ? Results.NoContent() : Fail(res.Error!.Value, res.Message!);
         });
+
+        // Who reports to whom. Separate from users.manage so it can be given to a role on its own.
+        var hierarchy = app.MapGroup("/admin/hierarchy").WithTags("Admin");
+
+        hierarchy.MapGet("/", async (AdminService svc, CancellationToken ct) => Results.Ok(await svc.ListHierarchyAsync(ct)))
+            .RequireAuthorization("perm:hierarchy.view");
+        hierarchy.MapPut("/{id:guid}/manager", async (Guid id, ManagerRequest r, AdminService svc, ClaimsPrincipal me, HttpContext h, CancellationToken ct) =>
+            ToResult(await svc.SetManagerAsync(id, r.ManagerId, Actor(me), Ip(h), ct)))
+            .RequireAuthorization("perm:hierarchy.manage");
 
         var roles = app.MapGroup("/admin").WithTags("Admin").RequireAuthorization("perm:roles.manage");
 

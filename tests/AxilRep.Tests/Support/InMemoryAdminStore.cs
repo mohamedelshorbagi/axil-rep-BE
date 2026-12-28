@@ -34,6 +34,9 @@ public sealed class InMemoryAdminStore(FakeAuthStore auth) : IAdminStore, IAudit
     public Task<bool> PhoneTakenAsync(string phone, Guid? except, CancellationToken ct = default) =>
         Task.FromResult(Users.Any(u => u.Id != except && u.Phone == phone));
     public Task<Guid?> GetManagerIdAsync(Guid userId, CancellationToken ct = default) => Task.FromResult(Users.FirstOrDefault(u => u.Id == userId)?.ManagerId);
+    public Task<IReadOnlyList<HierarchyMember>> ListByRolesAsync(IReadOnlyList<string> roleCodes, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<HierarchyMember>>(Users.Where(u => u.Roles.Any(roleCodes.Contains)).OrderBy(u => u.FullName)
+            .Select(u => new HierarchyMember(u.Id, u.FullName, u.IsActive, u.Roles, u.ManagerId)).ToList());
     public Task<IReadOnlyList<RoleInfo>> ListRolesAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<RoleInfo>>(Roles.ToList());
     public Task<IReadOnlyList<PermissionInfo>> ListPermissionsAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<PermissionInfo>>(Permissions.ToList());
 

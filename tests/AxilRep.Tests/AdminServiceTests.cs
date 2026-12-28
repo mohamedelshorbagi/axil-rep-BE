@@ -86,8 +86,8 @@ public class AdminServiceTests
     [Fact]
     public async Task Manager_must_exist_and_cannot_create_a_loop()
     {
-        var a = (await _svc.CreateUserAsync(NewUser("A", "a@x.com", null), _admin, null)).Value!.User;
-        var b = (await _svc.CreateUserAsync(NewUser("B", "b@x.com", null) with { ManagerId = a.Id }, _admin, null)).Value!.User;
+        var a = (await _svc.CreateUserAsync(NewUser("A", "a@x.com", null) with { RoleCodes = [] }, _admin, null)).Value!.User;
+        var b = (await _svc.CreateUserAsync(NewUser("B", "b@x.com", null) with { ManagerId = a.Id, RoleCodes = [] }, _admin, null)).Value!.User;
         Assert.Equal(AdminError.Invalid, (await _svc.CreateUserAsync(NewUser("C", "c@x.com", null) with { ManagerId = Guid.NewGuid() }, _admin, null)).Error);
 
         // A reporting to B while B already reports to A is a loop; a user cannot manage themselves
